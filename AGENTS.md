@@ -607,6 +607,8 @@ Wathe 的地图雾和扩展职业临时雾效统一走：
 ## 匕首攻击、手雷爆炸与掉落物拾取 API
 
 - 匕首客户端目标走 `KnifeAttackApi.registerTargetRule(...)`，按 `KnifeTargetContext.Purpose.VISIBLE / ATTACK` 区分准心与真实发包；不要再 mixin `KnifeItem#getKnifeTarget`。
+- 匕首蓄力和命中反馈的声音走 `KnifeAttackApi.registerSoundRule(...)`。`PREPARE` 由 `KnifeItem#use` 在两端查询，目标为空；`STAB` 由服务端 `KnifeStabContext#playDefaultFeedback` 查询。规则只读已同步职业和物品，返回 `MUTE` 只禁止播放对应音效。自定义命中处理需要播放 Wathe 默认声音时也先调用 `shouldPlaySound(...)`。
+- 聊天扩展需要定向发送时，可通过 `DebugIdentityCommunication.tryBroadcast(..., mayReceive)` 保留 Wathe 的调试身份。接收条件应用于每位玩家，返回 false 时再由扩展转发原签名消息。
 - 匕首服务端命中走 `KnifeAttackApi.registerStabHandler(...)`。Wathe 会权威校验主手匕首、按碰撞箱口径计算的三格距离和 ATTACK 权限；只有玩法存活攻击者需要通过匕首冷却检查，普通非存活攻击者必须保留“可刺杀存活目标且无匕首 CD”的旧行为。扩展返回 `HANDLED` 或 `CANCEL` 后默认玩家刺杀不再执行。
 - `UseAction.SPEAR` 这类蓄力匕首在成功命中后不要再调用 `swingHand(...)`；举刀/收刀姿势已经表达攻击动作，额外挥手只会造成重复动画。刺中声音、回放、死亡和冷却仍按各自流程执行。
 - Wathe 默认匕首刺杀后的冷却修正走 `KnifeCooldownApi.registerCooldownModifier(...)`，扩展不要再 mixin `KnifeStabPayload.Receiver`。

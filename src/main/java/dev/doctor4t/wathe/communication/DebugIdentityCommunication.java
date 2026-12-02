@@ -9,6 +9,8 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.function.Predicate;
+
 /**
  * 服务端聊天身份伪装处理器。
  *
@@ -33,10 +35,19 @@ public final class DebugIdentityCommunication {
     private static boolean handleChatMessage(@NotNull SignedMessage message,
                                              @NotNull ServerPlayerEntity sender,
                                              @NotNull MessageType.Parameters parameters) {
+        return !tryBroadcast(message, sender, recipient -> true);
+    }
+
+    /**
+     * 如启用了 Wathe 聊天身份规则，只给符合条件的接收者转发伪装消息。
+     * 返回 false 表示无伪装，由调用方继续走原签名消息；返回 true 时无需再次发送。
+     */
+    public static boolean tryBroadcast(@NotNull SignedMessage message, @NotNull ServerPlayerEntity sender,
+                                       @NotNull Predicate<ServerPlayerEntity> mayReceive) {
         DebugDisguiseComponent component = DebugDisguiseComponent.KEY.get(sender.getServer().getScoreboard());
         DebugDisguiseComponent.DisguiseEntry identity = resolveIdentity(component, sender.getUuid());
         if (identity == null) {
-            return true;
+            return false;
         }
 
         SignedMessage outgoingMessage = SignedMessage.ofUnsigned(identity.appearanceUuid(), message.getSignedContent());
@@ -47,9 +58,11 @@ public final class DebugIdentityCommunication {
         );
         SentMessage outgoing = SentMessage.of(outgoingMessage);
         for (ServerPlayerEntity recipient : sender.getServer().getPlayerManager().getPlayerList()) {
-            outgoing.send(recipient, sender.shouldFilterMessagesSentTo(recipient), outgoingParameters);
+            if (mayReceive.test(recipient)) {
+                outgoing.send(recipient, sender.shouldFilterMessagesSentTo(recipient), outgoingParameters);
+            }
         }
-        return false;
+        return true;
     }
 
     private static DebugDisguiseComponent.DisguiseEntry resolveIdentity(DebugDisguiseComponent component,

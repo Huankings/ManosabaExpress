@@ -47,7 +47,11 @@ public class KnifeItem extends Item implements ItemWithSkin {
     public TypedActionResult<ItemStack> use(World world, @NotNull PlayerEntity user, Hand hand) {
         ItemStack itemStack = user.getStackInHand(hand);
         user.setCurrentHand(hand);
-        user.playSound(WatheSounds.ITEM_KNIFE_PREPARE, 1.0f, 1.0f);
+        // 两端只按规则跳过蓄力音效，举刀动作和后续出刀判定保持原流程。
+        if (KnifeAttackApi.shouldPlaySound(new KnifeAttackApi.SoundContext(
+                user, itemStack, KnifeAttackApi.SoundPhase.PREPARE, null))) {
+            user.playSound(WatheSounds.ITEM_KNIFE_PREPARE, 1.0f, 1.0f);
+        }
         return TypedActionResult.consume(itemStack);
     }
 

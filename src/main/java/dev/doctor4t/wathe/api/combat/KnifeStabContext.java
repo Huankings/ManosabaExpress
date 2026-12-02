@@ -82,7 +82,10 @@ public final class KnifeStabContext {
      * 否则第一、第三人称都会在收刀后多播放一次普通挥手动画。</p>
      */
     public void playDefaultFeedback() {
-        this.target.playSound(WatheSounds.ITEM_KNIFE_STAB, 1.0F, 1.0F);
+        if (KnifeAttackApi.shouldPlaySound(new KnifeAttackApi.SoundContext(
+                this.attacker, this.stack, KnifeAttackApi.SoundPhase.STAB, this.target))) {
+            this.target.playSound(WatheSounds.ITEM_KNIFE_STAB, 1.0F, 1.0F);
+        }
     }
 
     public boolean defaultCooldownApplies() {

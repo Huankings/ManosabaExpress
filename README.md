@@ -829,7 +829,7 @@ GameRecordManager.recordGlobalEvent(
 | `MoodTaskPointApi` | 注册任务点类型和扫描 handler | 扩展任务点透视、新任务点颜色和名称 |
 | `TaskCompletionApi` | 任务完成事件、任务收益和默认收入抑制规则 | 任务大师、完成任务减冷却、服务员帮人完成任务时跳过目标默认收入 |
 | `GunShotApi` | 枪击接管、客户端目标覆写、左轮误伤惩罚、冷却修正 | 自定义手枪、假枪、无声枪、按状态调整左轮冷却 |
-| `KnifeAttackApi` | 匕首客户端目标覆写、服务端刺击接管 | 播放体、职业召唤物、非玩家实体的匕首命中 |
+| `KnifeAttackApi` | 匕首客户端目标覆写、服务端刺击接管、蓄力与命中音效规则 | 非玩家实体的匕首命中、静语者无声匕首 |
 | `KnifeCooldownApi` | Wathe 默认匕首刺杀后的冷却流水线修正 | 职业免冷却、词条缩短冷却、按目标状态调整冷却 |
 | `GrenadeApi` | 扩展手雷投掷模式注册、服务端爆炸处理 | 假手雷、无声手雷、爆炸影响扩展实体 |
 | `ItemPickupApi` | 普通掉落物的服务端 `PASS / ALLOW / DENY` 拾取判定 | 禁止职业捡物、重伤缴械、覆盖 Wathe 默认枪械拾取限制 |
@@ -867,6 +867,10 @@ GameRecordManager.recordGlobalEvent(
 ### 匕首攻击、手雷爆炸、冷却与掉落物拾取 API
 
 `KnifeAttackApi` 同时公开客户端目标规则和服务端刺击处理器。客户端 `KnifeTargetContext.Purpose.VISIBLE` 只用于准心/HUD，必须尊重 TARGET；`ATTACK` 用于真实发包，必须尊重 ATTACK。目标规则返回 `PASS / TARGET / MISS`。服务端收到包后会权威检查主手匕首、三格距离和 `TargetVisibilityApi.canAttackEntity(...)`；三格距离通过 `WeaponTargetingApi.isWithinTargetingRange(...)` 按攻击者眼睛到目标可瞄准碰撞箱最近点计算，与客户端射线口径一致。玩法存活攻击者还必须通过物品冷却检查，普通非存活攻击者则保留旧版“可刺杀存活目标且无匕首 CD”的调试/旁观行为。随后才执行 `registerStabHandler(...)`，处理器返回 `PASS / HANDLED / CANCEL`。扩展不能把客户端射线当成真实伤害授权，也不要再 mixin `KnifeItem` 或 `KnifeStabPayload.Receiver`。默认蓄力匕首命中后只播放刺中声音，不再额外广播普通挥手动画。
+
+静音规则通过 `KnifeAttackApi.registerSoundRule(id, priority, rule)` 注册。上下文含攻击者、使用的物品、`PREPARE` 或 `STAB` 阶段，以及可空的目标。蓄力在两端查询，使用已同步的角色和物品信息。命中在服务端默认反馈中查询。优先级高者先执行，同优先级后注册者先执行。返回 `PASS` 继续检查，`PLAY` 明确播放，`MUTE` 跳过声音。原有举刀、刺击、命中回放、死亡和冷却走同一流程。扩展自行重放默认匕首的命中反馈时也应调用 `KnifeAttackApi.shouldPlaySound(context)`。
+
+对需要按接收者过滤的普通聊天，`DebugIdentityCommunication.tryBroadcast(message, sender, mayReceive)` 能按过滤条件复用 Wathe 的调试身份。未启用伪装时返回 false，由调用者继续发送原签名消息。
 
 Wathe 默认匕首在服务端完成距离、可攻击性与死亡流程后，使用 `KnifeCooldownApi.modifyCooldown(...)` 计算最终冷却。扩展通过 `KnifeCooldownApi.registerCooldownModifier(id, priority, modifier)` 注册；modifier 会按 priority 从高到低组成流水线，每个处理器都能读到前一步的 `currentCooldown`。结果自动限制为非负数；仅缩短冷却的规则建议返回 `Math.min(currentCooldown, targetTicks)`，避免把其它规则已经缩短的冷却重新拉长。`KnifeCooldownContext` 提供攻击者、目标、使用时的物品快照、对局组件、基础冷却和 Wathe 默认是否真正写冷却。扩展不应再 mixin `KnifeStabPayload.Receiver` 的尾部重写冷却。
 
