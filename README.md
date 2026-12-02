@@ -1316,3 +1316,11 @@ Harpy 玩家观察者本能和 Wathe 尸体观察者本能使用 `OBSERVER_INSTI
 NoellesRoles 灵媒在接管阶段返回灵媒职业和灵媒 UUID。原尸体透视色由灵媒接受召唤前的真实分配职业冻结，写入该尸体的专用显示色组件，并随尸体 NBT 和回溯保存。验尸信息沿用 Wathe 的死亡时快照。
 
 更新该 API 后，按 Wathe、HarpyModLoader、NoellesRoles 的顺序构建和传递非 sources jar，再验证相关下游扩展。
+
+
+## 可疾跑失明、疯魔音乐让位与延迟复活
+
+- 失明仍由服务端发放并同步。客户端用 `BlindnessSprintApi.registerRule(id, priority, rule)` 读取实际失明及其同步来源，自有失明可返回 `ALLOW`。同 ID 替换旧规则，高优先级先执行。`PASS` 继续判定，`BLOCK` 保留失明起跑限制。雾效、体力与其它起跑条件沿用原流程。
+- 全场时刻用 `PsychoModeClientApi.registerBackgroundSuppression(id, predicate)` 让位疯魔背景音乐。任一规则生效就停止已经登记的疯魔环境声并禁止重启。解除后由仍生效的 profile 恢复，服务端疯魔、护盾和视觉继续运行。
+- 延迟复活可在死亡确认阶段调用 `DeathContext.requireBody()` 请求生成标准尸体，并用 `retainItemOnDeath(item)` 保留本次默认掉落中的指定物品。代理死亡继续跳过尸体与掉落。查看与交互使用 `TargetVisibilityApi` 分别控制。
+- `PlayerParticipationApi.canChangeCamera` 同时约束原版旁观左键、潜行退出和旁观传送包。扩展显式调用 `setCameraEntity` 绑定与还原镜头。

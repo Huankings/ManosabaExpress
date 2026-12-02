@@ -5,8 +5,10 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.doctor4t.wathe.api.PlayerLifeStateApi;
+import dev.doctor4t.wathe.api.PlayerParticipationApi;
 import dev.doctor4t.wathe.api.psycho.PsychoModeApi;
 import dev.doctor4t.wathe.util.BatAttackCooldownPreserver;
+import net.minecraft.entity.Entity;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
@@ -39,6 +41,18 @@ public class ServerPlayerEntityMixin implements BatAttackCooldownPreserver {
     @ModifyExpressionValue(method = "trySleep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/World;isDay()Z"))
     public boolean wathe$allowSleepingAtAnyTime(boolean original) {
         return false;
+    }
+
+    /**
+     * 旁观左键与潜行退出同样属于玩家发起的镜头切换。扩展直接调用 setCameraEntity 的
+     * 强制绑定、跨维度和清理仍使用原版方法，失去追踪实体时也允许安全退出。
+     */
+    @WrapOperation(method = {"attack", "tick"}, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/network/ServerPlayerEntity;setCameraEntity(Lnet/minecraft/entity/Entity;)V"))
+    private void wathe$restrictSpectatorCamera(ServerPlayerEntity player, Entity target, Operation<Void> original) {
+        if (PlayerParticipationApi.canChangeCamera(player, target) || player.getCameraEntity().isRemoved()) {
+            original.call(player, target);
+        }
     }
 
     @Inject(method = "changeGameMode", at = @At("HEAD"))

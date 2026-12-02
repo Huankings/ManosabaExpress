@@ -2,11 +2,16 @@ package dev.doctor4t.wathe.api.death;
 
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * 一次 Wathe 统一死亡流程的上下文。
@@ -33,6 +38,9 @@ public final class DeathContext {
     private boolean markedDead;
     private boolean deathRecorded;
     private boolean bodySpawned;
+    private boolean requiredBody;
+    @Nullable
+    private Set<Item> retainedItems;
     private boolean completedDefaultFlow;
 
     public DeathContext(@NotNull PlayerEntity victim,
@@ -61,6 +69,25 @@ public final class DeathContext {
 
     public boolean requestedSpawnBody() {
         return this.requestedSpawnBody;
+    }
+
+    /** 确认死亡阶段可要求 Wathe 生成一具标准尸体，仍尊重代理死亡规则。 */
+    public void requireBody() {
+        this.requiredBody = true;
+    }
+
+    public boolean shouldSpawnBody() {
+        return this.requestedSpawnBody || this.requiredBody;
+    }
+
+    /** 本次默认掉落阶段保留指定物品，例如让延迟复活者带回原来的装备。 */
+    public void retainItemOnDeath(@NotNull Item item) {
+        if (this.retainedItems == null) this.retainedItems = new HashSet<>();
+        this.retainedItems.add(item);
+    }
+
+    public boolean retainsItem(@NotNull ItemStack stack) {
+        return this.retainedItems != null && this.retainedItems.contains(stack.getItem());
     }
 
     public @Nullable PlayerEntity killer() {

@@ -741,10 +741,10 @@ Harpy 的 `build.gradle` 使用固定文件名：
 libs/wathe-${tmm_version}.jar
 ```
 
-当前 `tmm_version=1.3.3-1.21.1`，所以 Harpy 侧要确保存在：
+当前 `tmm_version=1.3.4-1.21.1`，所以 Harpy 侧要确保存在：
 
 ```text
-libs/wathe-1.3.3-1.21.1.jar
+libs/wathe-1.3.4-1.21.1.jar
 ```
 
 如果 Wathe 改了 Harpy 需要的 API，顺序是：
@@ -821,3 +821,11 @@ StarryExpress 当前只构建指南书和装饰内容；其源码路径虽然位
 - `PlayerDisplay.role` 供职业名、职业色和阵营使用，`detailsSourceUuid` 供 Harpy 读取身体词条。`RoleNameHudApi.TargetLineContext` 提供该 UUID，并保留旧三参数构造入口。
 - 灵媒原尸体的覆盖色取自接受召唤前 `getAssignedRole` 的颜色，保存在具体尸体的 `noellesroles:medium_body_color` CCA。Wathe 的死亡职业和验尸快照继续按既有机制保存。
 - 修改身份显示 API 后，更新本项目 README、相关尸体 API 文档及 Harpy/Noelles 文档，按依赖顺序构建和复制非 sources jar。
+
+
+## 可疾跑失明、疯魔音乐让位与延迟复活
+
+- 失明仍由服务端发放并同步。客户端用 `BlindnessSprintApi.registerRule(id, priority, rule)` 读取实际失明及其同步来源，自有失明可返回 `ALLOW`。同 ID 替换旧规则，高优先级先执行。`PASS` 继续判定，`BLOCK` 保留失明起跑限制。雾效、体力与其它起跑条件沿用原流程。
+- 全场时刻用 `PsychoModeClientApi.registerBackgroundSuppression(id, predicate)` 让位疯魔背景音乐。任一规则生效就停止已经登记的疯魔环境声并禁止重启。解除后由仍生效的 profile 恢复，服务端疯魔、护盾和视觉继续运行。
+- 延迟复活可在死亡确认阶段调用 `DeathContext.requireBody()` 请求生成标准尸体，并用 `retainItemOnDeath(item)` 保留本次默认掉落中的指定物品。代理死亡继续跳过尸体与掉落。查看与交互使用 `TargetVisibilityApi` 分别控制。
+- `PlayerParticipationApi.canChangeCamera` 同时约束原版旁观左键、潜行退出和旁观传送包。扩展显式调用 `setCameraEntity` 绑定与还原镜头。

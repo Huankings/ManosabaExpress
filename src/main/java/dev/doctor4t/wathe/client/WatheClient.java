@@ -745,13 +745,14 @@ public class WatheClient implements ClientModInitializer {
      * 注册的扩展职业，都会自动继承各自的职业颜色。</p>
      *
      * @param playerUuid 尸体绑定的原玩家 UUID
-     * @return 对应职业颜色；如果当前客户端还拿不到该玩家职业，则返回 -1 表示不高亮
+     * @return 对应职业的 24 位 RGB；如果当前客户端还拿不到该玩家职业，则返回 -1 表示不高亮
      */
     public static int getInstinctRoleHighlight(UUID playerUuid) {
         if (gameComponent == null) return -1;
 
         Role role = gameComponent.getRole(playerUuid);
-        return role == null ? -1 : role.color();
+        // 职业注册允许带 Alpha 的 ARGB。确认有职业后再去掉 Alpha，避免有效颜色被当成隐藏描边。
+        return role == null ? -1 : role.color() & 0x00FFFFFF;
     }
 
     public static int getInstinctHighlight(Entity target) {

@@ -953,7 +953,7 @@ public class GameFunctions {
             DeathApi.invokeBeforeMoodReset(deathContext);
             PlayerMoodComponent.KEY.get(victim).reset();
 
-            if (spawnBody && !deathContext.isProxyDeath()) {
+            if (deathContext.shouldSpawnBody() && !deathContext.isProxyDeath()) {
                 PlayerBodyEntity body = WatheEntities.PLAYER_BODY.create(victim.getWorld());
                 if (body != null) {
                     /*
@@ -987,7 +987,7 @@ public class GameFunctions {
             if (!deathContext.isProxyDeath()) for (List<ItemStack> list : victim.getInventory().combinedInventory) {
                 for (int i = 0; i < list.size(); i++) {
                     ItemStack stack = list.get(i);
-                    if (shouldDropOnDeath(stack, victim)) {
+                    if (!deathContext.retainsItem(stack) && shouldDropOnDeath(stack, victim)) {
                         victim.dropItem(stack, true, false);
                         list.set(i, ItemStack.EMPTY);
                     }

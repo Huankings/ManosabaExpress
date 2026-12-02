@@ -11,9 +11,13 @@ import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.index.WatheSounds;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.util.SkinTextures;
 import net.minecraft.registry.Registries;
+import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.NotNull;
@@ -25,6 +29,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
  * 疯魔模式客户端表现接入点。
@@ -40,6 +46,9 @@ public final class PsychoModeClientApi {
 
     private static final List<VisualEntry> VISUAL_PROVIDERS = new ArrayList<>();
     private static final Set<Identifier> REGISTERED_BACKGROUND_SOUNDS = new HashSet<>();
+    private static final ConcurrentHashMap<Identifier, Predicate<ClientPlayerEntity>> BACKGROUND_SUPPRESSORS =
+            new ConcurrentHashMap<>();
+    private static boolean backgroundSuppressed;
     private static long nextOrder = 0L;
     private static boolean defaultHandlersRegistered = false;
 
@@ -54,6 +63,7 @@ public final class PsychoModeClientApi {
 
         PlayerAppearanceApi.registerPlayerSkin(Wathe.id("psycho/default_player_skin"), PLAYER_APPEARANCE_PRIORITY, PsychoModeClientApi::resolveSkinTextures);
         registerBackgroundAmbience(WatheSounds.AMBIENT_PSYCHO_DRONE, 20);
+        ClientTickEvents.END_CLIENT_TICK.register(PsychoModeClientApi::updateBackgroundSuppression);
     }
 
     public static void registerVisualProvider(@NotNull Identifier id, int priority, @NotNull VisualProvider provider) {
@@ -81,9 +91,29 @@ public final class PsychoModeClientApi {
          */
         AmbienceUtil.registerBackgroundAmbience(new BackgroundAmbience(
                 sound,
-                player -> PsychoModeApi.shouldPlayBackgroundSound(player.getWorld(), sound),
+                player -> !isBackgroundSuppressed(player) && PsychoModeApi.shouldPlayBackgroundSound(player.getWorld(), sound),
                 intervalTicks
         ));
+    }
+
+    /** 让其它全场音乐声明播放优先权。此规则不会暂停或结束服务端疯魔。 */
+    public static void registerBackgroundSuppression(Identifier id, Predicate<ClientPlayerEntity> rule) {
+        BACKGROUND_SUPPRESSORS.put(Objects.requireNonNull(id), Objects.requireNonNull(rule));
+    }
+
+    private static boolean isBackgroundSuppressed(@Nullable ClientPlayerEntity player) {
+        return player != null && BACKGROUND_SUPPRESSORS.values().stream().anyMatch(rule -> rule.test(player));
+    }
+
+    private static void updateBackgroundSuppression(MinecraftClient client) {
+        boolean suppressed = isBackgroundSuppressed(client.player);
+        if (suppressed && !backgroundSuppressed) {
+            // 只停通过本 API 注册的疯魔 AMBIENT 实例，列车环境声继续播放。
+            for (Identifier id : REGISTERED_BACKGROUND_SOUNDS) {
+                client.getSoundManager().stopSounds(id, SoundCategory.AMBIENT);
+            }
+        }
+        backgroundSuppressed = suppressed;
     }
 
     public static @Nullable PsychoVisualSettings resolveVisualSettings(@NotNull AbstractClientPlayerEntity player) {
