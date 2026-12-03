@@ -1,9 +1,10 @@
 package dev.doctor4t.wathe.client.gui;
 
 import dev.doctor4t.wathe.api.client.gui.CrosshairHudApi;
+import dev.doctor4t.wathe.api.combat.BatAttackApi;
 import dev.doctor4t.wathe.api.combat.WeaponTargetingApi;
-import dev.doctor4t.wathe.api.psycho.PsychoModeApi;
 import dev.doctor4t.wathe.api.visibility.TargetVisibilityApi;
+import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.item.DerringerItem;
 import dev.doctor4t.wathe.item.KnifeItem;
@@ -68,15 +69,15 @@ public class CrosshairRenderer {
                 CrosshairHudApi.renderKnifeProgressCrosshair(context, false, false, progress);
             }
             return;
-        } else if (PsychoModeApi.isMeleeKillWeapon(player, mainHandStack)) {
-            if (player.getAttackCooldownProgress(context.tickDelta()) >= 1f
+        } else if (BatAttackApi.isBatWeapon(player, mainHandStack)) {
+            float progress = BatAttackApi.getAttackProgress(player, mainHandStack, context.tickDelta());
+            if (progress >= GameConstants.BAT_FULL_CHARGE
                     && context.client().crosshairTarget instanceof EntityHitResult result
                     && result.getEntity() instanceof PlayerEntity targetPlayer
                     && TargetVisibilityApi.canTargetPlayer(player, targetPlayer)) {
                 target = true;
-                CrosshairHudApi.renderBatProgressCrosshair(context, true, true, 1.0F);
+                CrosshairHudApi.renderBatProgressCrosshair(context, true, true, GameConstants.BAT_FULL_CHARGE);
             } else {
-                float progress = player.getAttackCooldownProgress(context.tickDelta());
                 CrosshairHudApi.renderBatProgressCrosshair(context, false, false, progress);
             }
             return;

@@ -1,10 +1,14 @@
 package dev.doctor4t.wathe.api.event;
 
 import dev.doctor4t.wathe.api.GameMode;
+import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.world.World;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
 
 import static net.fabricmc.fabric.api.event.EventFactory.createArrayBacked;
 
@@ -57,6 +61,18 @@ public final class GameEvents {
             listener.onGameStop(gameMode);
         }
     });
+
+    /** 对局内通过 addRole 更换正式职业后触发。临时参与身份及 NBT 中的历史快照恢复不触发。 */
+    public static final Event<OnAssignedRoleChanged> ON_ASSIGNED_ROLE_CHANGED =
+            createArrayBacked(OnAssignedRoleChanged.class, listeners -> (world, player, oldRole, newRole) -> {
+                for (OnAssignedRoleChanged listener : listeners) listener.onAssignedRoleChanged(world, player, oldRole, newRole);
+            });
+
+    @FunctionalInterface
+    public interface OnAssignedRoleChanged {
+        /** 职业表已经写入新身份，首次分配时 oldRole 可以为空。 */
+        void onAssignedRoleChanged(ServerWorld world, UUID player, @Nullable Role oldRole, Role newRole);
+    }
 
     public static final Event<OnFinishInitialize> ON_FINISH_INITIALIZE = createArrayBacked(OnFinishInitialize.class, listeners -> (world, gameWorldComponent) -> {
         for (OnFinishInitialize listener : listeners) {

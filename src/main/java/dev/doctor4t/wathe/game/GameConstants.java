@@ -128,6 +128,14 @@ public interface GameConstants {
      * 服务端却因为 {@code Entity#distanceTo} 的不同几何口径拒绝极限距离命中。</p>
      */
     double KNIFE_TARGET_RANGE = 3.0D;
+    /** 球棒服务端检查蓄力使用的原版进度取样偏移。 */
+    float BAT_CHARGE_SAMPLE = 0.5F;
+    /** 标准球棒与普通扩展球棒成功命中所需的蓄力进度。 */
+    float BAT_FULL_CHARGE = 1.0F;
+    /** 标准球棒命中声音的播放音量。 */
+    float BAT_HIT_VOLUME = 3.0F;
+    /** 标准球棒命中声音的播放音调。 */
+    float BAT_HIT_PITCH = 1.0F;
     /** 左轮客户端准心与真实开火射线距离。 */
     double REVOLVER_TARGET_RANGE = 20.0D;
     /** 德林杰客户端准心与真实开火射线距离。 */

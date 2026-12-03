@@ -7,10 +7,9 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.datafixers.util.Either;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.bed.BedEffectRegistry;
+import dev.doctor4t.wathe.api.combat.BatAttackApi;
 import dev.doctor4t.wathe.api.event.AllowPlayerPunching;
 import dev.doctor4t.wathe.api.movement.PlayerMovementApi;
-import dev.doctor4t.wathe.api.psycho.PsychoModeApi;
-import dev.doctor4t.wathe.api.psycho.PsychoModeProfile;
 import dev.doctor4t.wathe.api.stamina.PlayerStaminaApi;
 import dev.doctor4t.wathe.api.visibility.TargetVisibilityApi;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -23,7 +22,6 @@ import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheDataComponentTypes;
 import dev.doctor4t.wathe.index.WatheItems;
-import dev.doctor4t.wathe.index.WatheSounds;
 import dev.doctor4t.wathe.item.CocktailItem;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import dev.doctor4t.wathe.util.Scheduler;
@@ -41,9 +39,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.Unit;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
@@ -62,9 +57,6 @@ import java.util.UUID;
 
 @Mixin(PlayerEntity.class)
 public abstract class PlayerEntityMixin extends LivingEntity {
-    @Shadow
-    public abstract float getAttackCooldownProgress(float baseTime);
-
     @Unique
     private Scheduler.ScheduledTask poisonSleepTask;
 
@@ -197,43 +189,15 @@ public abstract class PlayerEntityMixin extends LivingEntity {
             return;
         }
 
+        // 球棒命中统一交给公开接口；该接口本身也会在结算前校验玩家目标权限。
+        if (BatAttackApi.handleAttack(self, target, mainHandStack)) {
+            return;
+        }
         if (target instanceof PlayerEntity playerTarget && !TargetVisibilityApi.canAttackPlayer(self, playerTarget)) {
             /*
              * 客户端“看不见 / 选不中”不能作为权威防护，服务端左键攻击也要在这里重新过一遍。
              * 这样隐藏玩家规则以后接入时，疯魔近战、普通推人和匕首左键都不会绕过目标可见性 API。
              */
-            return;
-        }
-
-        PsychoModeProfile psychoProfile = PsychoModeApi.getActiveProfile(self);
-        boolean psychoMeleeWeapon = psychoProfile != null && psychoProfile.isMeleeWeapon(self, mainHandStack);
-        boolean standaloneBat = mainHandStack.isOf(WatheItems.BAT);
-        if ((psychoMeleeWeapon || standaloneBat)
-                && target instanceof PlayerEntity playerTarget
-                && this.getAttackCooldownProgress(0.5F) >= 1f) {
-            /*
-             * 球棒基础机制必须独立于疯魔状态生效。
-             *
-             * 疯魔激活时，profile 可以改死亡原因、命中音效、回放名称和未来可能的特殊近战武器；
-             * 没有疯魔时，只要玩家真实手持 Wathe 球棒，就按原本球棒死亡原因结算。
-             * 这样修复“未开疯魔拿球棒无法造成伤害”的问题，同时不破坏 NoellesRoles 的弹簧陷阱、
-             * 狂信者/静语者疯魔等 profile 扩展。
-             */
-            Identifier meleeDeathReason = psychoMeleeWeapon ? psychoProfile.meleeDeathReason() : GameConstants.DeathReasons.BAT;
-            if (self instanceof ServerPlayerEntity serverPlayer && playerTarget instanceof ServerPlayerEntity serverTarget) {
-                GameRecordManager.recordItemHit(serverPlayer, serverPlayer.getMainHandStack(), meleeDeathReason, serverTarget, null);
-            }
-            NbtCompound replayData = self instanceof ServerPlayerEntity serverPlayer
-                    ? GameFunctions.createReplayItemData(serverPlayer.getServerWorld(), mainHandStack)
-                    : null;
-            GameFunctions.killPlayer(playerTarget, true, self, meleeDeathReason, replayData);
-            SoundEvent hitSound = psychoMeleeWeapon ? psychoProfile.hitSound() : WatheSounds.ITEM_BAT_HIT;
-            if (hitSound != null) {
-                self.getEntityWorld().playSound(self,
-                        playerTarget.getX(), playerTarget.getEyeY(), playerTarget.getZ(),
-                        hitSound, SoundCategory.PLAYERS,
-                        3f, 1f);
-            }
             return;
         }
 

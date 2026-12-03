@@ -7,6 +7,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import dev.doctor4t.wathe.api.PlayerLifeStateApi;
 import dev.doctor4t.wathe.api.PlayerParticipationApi;
 import dev.doctor4t.wathe.api.psycho.PsychoModeApi;
+import dev.doctor4t.wathe.api.combat.BatAttackApi;
 import dev.doctor4t.wathe.util.BatAttackCooldownPreserver;
 import net.minecraft.entity.Entity;
 import net.minecraft.registry.RegistryKey;
@@ -73,7 +74,7 @@ public class ServerPlayerEntityMixin implements BatAttackCooldownPreserver {
     @Override
     public void wathe$preserveNextBatInteractionSwing(Hand hand) {
         ServerPlayerEntity self = (ServerPlayerEntity) (Object) this;
-        if (!PsychoModeApi.isMeleeKillWeapon(self, self.getStackInHand(hand))) {
+        if (!BatAttackApi.isBatWeapon(self, self.getStackInHand(hand))) {
             return;
         }
 
@@ -101,7 +102,7 @@ public class ServerPlayerEntityMixin implements BatAttackCooldownPreserver {
             return false;
         }
 
-        boolean shouldPreserve = this.wathe$preserveBatSwingCooldownHand == hand && PsychoModeApi.isMeleeKillWeapon(player, player.getStackInHand(hand));
+        boolean shouldPreserve = this.wathe$preserveBatSwingCooldownHand == hand && BatAttackApi.isBatWeapon(player, player.getStackInHand(hand));
         this.wathe$clearBatSwingCooldownPreservation();
         return shouldPreserve;
     }

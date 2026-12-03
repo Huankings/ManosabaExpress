@@ -7,6 +7,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.doctor4t.wathe.api.combat.WeaponTargetingApi;
 import dev.doctor4t.wathe.api.psycho.PsychoModeApi;
+import dev.doctor4t.wathe.api.combat.BatAttackApi;
 import dev.doctor4t.wathe.api.visibility.TargetVisibilityApi;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.client.WatheClient;
@@ -63,7 +64,7 @@ public class MinecraftClientMixin {
         }
 
         ItemStack stack = localPlayer.getMainHandStack();
-        if (!PsychoModeApi.isMeleeKillWeapon(localPlayer, stack)) {
+        if (!BatAttackApi.isBatWeapon(localPlayer, stack)) {
             return;
         }
 

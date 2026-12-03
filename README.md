@@ -866,6 +866,22 @@ GameRecordManager.recordGlobalEvent(
 
 ### 匕首攻击、手雷爆炸、冷却与掉落物拾取 API
 
+#### 自定义球棒
+
+`dev.doctor4t.wathe.api.combat.BatAttackApi.registerBat(item, modeResolver, customHitHandler)` 将扩展物品接入球棒命中、准心、持握姿势与右键蓄力保护。注册放在通用初始化。两端共享的 resolver 用已同步职业和状态返回下列模式：
+
+| 模式 | 行为 |
+| --- | --- |
+| `PASS` | 继续 Wathe 原版球棒或疯魔 profile 流程 |
+| `DISABLED` | 禁用当前持有者的攻击与球棒表现 |
+| `LETHAL` | 满蓄力发起标准球棒致死请求，提供 Wathe 命中回放和死因 |
+| `CUSTOM` | 满蓄力触发服务端回调，由扩展处理效果和专属回放 |
+| `DEBUG_LETHAL` | 非存活调试玩家使用标准球棒致死逻辑，跳过蓄力 |
+
+扩展球棒的命中目标由 Wathe 校验存活及可攻击权限，普通旁观继续使用原版旁观交互。自定义命中的玩家和物品快照从 `BatAttackApi.HitContext` 读取。疯魔临时发放、锁栏和回收继续由 `PsychoModeProfile` 负责，已有疯魔近战保持兼容。
+
+职业绑定的效果可在 `GameEvents.ON_ASSIGNED_ROLE_CHANGED` 收尾。事件在局内服务器调用 `GameWorldComponent.addRole` 写入新职业后触发，提供玩家 UUID 和新旧正式职业。
+
 `KnifeAttackApi` 同时公开客户端目标规则和服务端刺击处理器。客户端 `KnifeTargetContext.Purpose.VISIBLE` 只用于准心/HUD，必须尊重 TARGET；`ATTACK` 用于真实发包，必须尊重 ATTACK。目标规则返回 `PASS / TARGET / MISS`。服务端收到包后会权威检查主手匕首、三格距离和 `TargetVisibilityApi.canAttackEntity(...)`；三格距离通过 `WeaponTargetingApi.isWithinTargetingRange(...)` 按攻击者眼睛到目标可瞄准碰撞箱最近点计算，与客户端射线口径一致。玩法存活攻击者还必须通过物品冷却检查，普通非存活攻击者则保留旧版“可刺杀存活目标且无匕首 CD”的调试/旁观行为。随后才执行 `registerStabHandler(...)`，处理器返回 `PASS / HANDLED / CANCEL`。扩展不能把客户端射线当成真实伤害授权，也不要再 mixin `KnifeItem` 或 `KnifeStabPayload.Receiver`。默认蓄力匕首命中后只播放刺中声音，不再额外广播普通挥手动画。
 
 静音规则通过 `KnifeAttackApi.registerSoundRule(id, priority, rule)` 注册。上下文含攻击者、使用的物品、`PREPARE` 或 `STAB` 阶段，以及可空的目标。蓄力在两端查询，使用已同步的角色和物品信息。命中在服务端默认反馈中查询。优先级高者先执行，同优先级后注册者先执行。返回 `PASS` 继续检查，`PLAY` 明确播放，`MUTE` 跳过声音。原有举刀、刺击、命中回放、死亡和冷却走同一流程。扩展自行重放默认匕首的命中反馈时也应调用 `KnifeAttackApi.shouldPlaySound(context)`。

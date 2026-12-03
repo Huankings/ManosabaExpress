@@ -1,5 +1,7 @@
 package dev.doctor4t.wathe.cca;
 
+import dev.doctor4t.wathe.api.event.GameEvents;
+
 import dev.doctor4t.wathe.Wathe;
 import dev.doctor4t.wathe.api.*;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -625,6 +627,7 @@ public int getFixedKillerCount() { return this.fixedKillerCount; }
          */
         if (this.world instanceof ServerWorld serverWorld && this.isRunning() && oldRole != role) {
             GameRecordManager.recordRoleChange(serverWorld, player, oldRole, role);
+            GameEvents.ON_ASSIGNED_ROLE_CHANGED.invoker().onAssignedRoleChanged(serverWorld, player, oldRole, role);
         }
     }
 
