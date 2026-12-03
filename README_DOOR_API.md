@@ -44,3 +44,15 @@ DoorApi.OperationResult openRepair = DoorApi.repair(door, DoorApi.RepairMode.OPE
 ## 回归检查
 
 修改门相关能力时至少检查：单门和双门、左右门扇、上下半格、关门与撬门同 tick、开门与锁门同 tick、五秒自动关门、损坏门修复、按钮开门、列车行驶锁门、时停回溯、区块重载和地图重置。
+
+## 按玩家穿过门类方块
+
+`DoorCollisionApi.registerRule(id, priority, rule)` 可给某个玩家临时放行。`Context` 提供玩家、方块状态、查询世界、坐标和门类型。`WATHE` 覆盖 Wathe 小门、列车门及 Wathe 注册的普通门（如金属薄板门和驾驶舱门）；`MINECRAFT_DOOR`、`MINECRAFT_TRAPDOOR`、`MINECRAFT_FENCE_GATE` 同样覆盖继承原版对应门类的方块。
+
+```java
+DoorCollisionApi.registerRule(exampleId, DoorCollisionApi.DEFAULT_PRIORITY, context ->
+        context.type() == DoorCollisionApi.DoorType.WATHE && hasPassageEffect(context.player())
+                ? DoorCollisionApi.Decision.ALLOW : DoorCollisionApi.Decision.DEFAULT);
+```
+
+`ALLOW` 略过这次方块碰撞，`KEEP_COLLISION` 保留该门自身的正常碰撞并终止规则查询，`DEFAULT` 继续查询。优先级越高越先执行，同优先级后注册者优先，相同 ID 替换。规则在服务端与客户端均执行，请通过已同步状态计算，保持只读。原版移动、客户端自动跳跃和 Lithium 碰撞扫描共用带玩家上下文的方块碰撞形状入口。射线查询保留门的原有形状。门组开关、锁定和方块外框仍由原系统处理。效果到期时的门内脱困由持续效果的所有者处理。

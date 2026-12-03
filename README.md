@@ -1344,3 +1344,8 @@ NoellesRoles 灵媒在接管阶段返回灵媒职业和灵媒 UUID。原尸体�
 - 全场时刻用 `PsychoModeClientApi.registerBackgroundSuppression(id, predicate)` 让位疯魔背景音乐。任一规则生效就停止已经登记的疯魔环境声并禁止重启。解除后由仍生效的 profile 恢复，服务端疯魔、护盾和视觉继续运行。
 - 延迟复活可在死亡确认阶段调用 `DeathContext.requireBody()` 请求生成标准尸体，并用 `retainItemOnDeath(item)` 保留本次默认掉落中的指定物品。代理死亡继续跳过尸体与掉落。查看与交互使用 `TargetVisibilityApi` 分别控制。
 - `PlayerParticipationApi.canChangeCamera` 同时约束原版旁观左键、潜行退出和旁观传送包。扩展显式调用 `setCameraEntity` 绑定与还原镜头。
+
+## 门碰撞与体力消耗倍率
+
+- [门组与按玩家放行](README_DOOR_API.md)说明 `DoorApi` 和 `DoorCollisionApi`。扩展可选择性允许玩家穿过 Wathe 门、原版类型门、活板门和栅栏门。
+- [体力 API](README_STAMINA_API.md)说明 `PlayerStaminaApi.registerConsumptionMultiplier(...)`。疾跑、低心情走路和扩展正常消耗使用同一套倍率解析。

@@ -31,6 +31,8 @@ public final class PlayerStaminaApi {
                     .thenComparing(Comparator.comparingLong(ConsumptionRuleEntry::order).reversed());
     private static final List<ConsumptionRuleEntry> CONSUMPTION_RULES = new ArrayList<>();
     private static long nextConsumptionRuleOrder = 0L;
+    private static long nextMultiplierOrder = 0L;
+    private static volatile List<ConsumptionMultiplierEntry> consumptionMultipliers = List.of();
 
     private PlayerStaminaApi() {
     }
@@ -59,6 +61,17 @@ public final class PlayerStaminaApi {
             CONSUMPTION_RULES.add(new ConsumptionRuleEntry(id, priority, nextConsumptionRuleOrder++, rule));
             CONSUMPTION_RULES.sort(CONSUMPTION_RULE_COMPARATOR);
         }
+    }
+
+    /** 注册正常消耗倍率。有限非负倍率累乘，1 为无修改；免耗规则仍先决定是否扣除。 */
+    public static synchronized void registerConsumptionMultiplier(Identifier id, int priority, StaminaConsumptionMultiplier multiplier) {
+        List<ConsumptionMultiplierEntry> entries = new ArrayList<>(consumptionMultipliers);
+        entries.removeIf(entry -> entry.id().equals(id));
+        entries.add(new ConsumptionMultiplierEntry(Objects.requireNonNull(id), priority, nextMultiplierOrder++,
+                Objects.requireNonNull(multiplier)));
+        entries.sort(Comparator.comparingInt(ConsumptionMultiplierEntry::priority)
+                .thenComparingLong(ConsumptionMultiplierEntry::order).reversed());
+        consumptionMultipliers = List.copyOf(entries);
     }
 
     public static @NotNull PlayerStaminaComponent getComponent(@NotNull PlayerEntity player) {
@@ -93,10 +106,11 @@ public final class PlayerStaminaApi {
             float amount,
             @NotNull StaminaConsumptionCause cause
     ) {
-        if (!shouldConsumeStamina(player, amount, cause)) {
+        float cost = resolveConsumptionAmount(player, amount, cause);
+        if (cost <= 0.0F) {
             return false;
         }
-        getComponent(player).drainStamina(amount);
+        getComponent(player).drainStamina(cost);
         return true;
     }
 
@@ -111,10 +125,11 @@ public final class PlayerStaminaApi {
             float amount,
             @NotNull StaminaConsumptionCause cause
     ) {
-        if (!shouldConsumeStamina(player, amount, cause)) {
+        float cost = resolveConsumptionAmount(player, amount, cause);
+        if (cost <= 0.0F) {
             return false;
         }
-        getComponent(player).drainStaminaFromServerTick(amount);
+        getComponent(player).drainStaminaFromServerTick(cost);
         return true;
     }
 
@@ -262,14 +277,14 @@ public final class PlayerStaminaApi {
         return canSelfMove(player);
     }
 
-    private static boolean shouldConsumeStamina(
+    private static float resolveConsumptionAmount(
             @NotNull PlayerEntity player,
             float amount,
             @NotNull StaminaConsumptionCause cause
     ) {
         Objects.requireNonNull(cause, "cause");
         if (!Float.isFinite(amount) || amount <= 0.0F) {
-            return false;
+            return 0.0F;
         }
 
         GameWorldComponent gameWorld = GameWorldComponent.KEY.get(player.getWorld());
@@ -289,13 +304,20 @@ public final class PlayerStaminaApi {
         for (ConsumptionRuleEntry entry : consumptionRuleSnapshot()) {
             StaminaConsumptionResult result = entry.rule().resolve(context);
             if (result == StaminaConsumptionResult.CONSUME) {
-                return true;
+                break;
             }
             if (result == StaminaConsumptionResult.SKIP) {
-                return false;
+                return 0.0F;
             }
         }
-        return true;
+        // 免耗判断读取原始成本；只有真正进入扣除的请求才计算倍率。
+        double cost = amount;
+        for (ConsumptionMultiplierEntry entry : consumptionMultipliers) {
+            float multiplier = entry.multiplier().resolve(context);
+            if (multiplier == 0.0F) return 0.0F;
+            if (Float.isFinite(multiplier) && multiplier > 0.0F) cost *= multiplier;
+        }
+        return (float) Math.min(Float.MAX_VALUE, cost);
     }
 
     private static @NotNull List<ConsumptionRuleEntry> consumptionRuleSnapshot() {
@@ -345,6 +367,14 @@ public final class PlayerStaminaApi {
         MID,
         DEPRESSIVE
     }
+
+    @FunctionalInterface
+    public interface StaminaConsumptionMultiplier {
+        float resolve(@NotNull StaminaConsumptionContext context);
+    }
+
+    private record ConsumptionMultiplierEntry(Identifier id, int priority, long order,
+                                               StaminaConsumptionMultiplier multiplier) {}
 
     private record ConsumptionRuleEntry(
             @NotNull Identifier id,

@@ -550,7 +550,7 @@ Wathe 的地图雾和扩展职业临时雾效统一走：
 手持物隐藏：
 
 - 某职业某物品隐藏：`HeldItemInvisibilityApi.registerHiddenItem(role, item)`
-- 多物品：`registerHiddenItems(...)`
+- 多物品：`registerHiddenItems(...)`。需要跨职业主动隐藏及原版 Actionbar 提示时，使用 `registerHiddenItem(item)`。
 - 动态状态隐藏：`registerRule(...)`
 - API 已处理“本人 F5 看自己仍可见、死亡 / 旁观 / 创造可见、只隐藏局内存活玩家视角”的边界，不要在扩展里重复写整套渲染 mixin。
 
@@ -837,3 +837,10 @@ StarryExpress 当前只构建指南书和装饰内容；其源码路径虽然位
 - 全场时刻用 `PsychoModeClientApi.registerBackgroundSuppression(id, predicate)` 让位疯魔背景音乐。任一规则生效就停止已经登记的疯魔环境声并禁止重启。解除后由仍生效的 profile 恢复，服务端疯魔、护盾和视觉继续运行。
 - 延迟复活可在死亡确认阶段调用 `DeathContext.requireBody()` 请求生成标准尸体，并用 `retainItemOnDeath(item)` 保留本次默认掉落中的指定物品。代理死亡继续跳过尸体与掉落。查看与交互使用 `TargetVisibilityApi` 分别控制。
 - `PlayerParticipationApi.canChangeCamera` 同时约束原版旁观左键、潜行退出和旁观传送包。扩展显式调用 `setCameraEntity` 绑定与还原镜头。
+
+## 按玩家放行的门碰撞与体力倍率
+
+- 按玩家穿门走 `DoorCollisionApi.registerRule(id, priority, rule)`，与 `DoorApi` 的门组事务分开。两端从已同步状态判断；用 `Context.type()` 选择 `WATHE`、`MINECRAFT_DOOR`、`MINECRAFT_TRAPDOOR`、`MINECRAFT_FENCE_GATE`，用 `DEFAULT` 让后续规则判断。Wathe 注册的普通门也归入 `WATHE`。
+- 正常体力消耗倍率走 `PlayerStaminaApi.registerConsumptionMultiplier(...)`。倍率在 `PASS/CONSUME/SKIP` 判断后累乘，`drainStamina` 等强制扣值忽略倍率。扩展需要自己按 `SPRINT/WALK/CUSTOM` 筛选来源。
+- 消耗型护盾在 `AllowPlayerDeath` 拦截时调用 `DeathApi.markShieldAbsorbed(victim)`，后续可通过 `DeathContext.blockedByShield()` 识别。常驻免疫、替死和致死转化保留自己的阶段语义。
+- 相关说明见 [门组与碰撞 API](README_DOOR_API.md) 和 [体力 API](README_STAMINA_API.md)。

@@ -796,6 +796,10 @@ public class GameFunctions {
     }
 
     public static void killPlayer(PlayerEntity victim, boolean spawnBody, @Nullable PlayerEntity killer, Identifier deathReason) {
+        killPlayer(victim, spawnBody, killer, deathReason, null);
+    }
+
+    private static void killPlayerInternal(PlayerEntity victim, boolean spawnBody, @Nullable PlayerEntity killer, Identifier deathReason) {
         DeathContext deathContext = new DeathContext(victim, spawnBody, killer, deathReason, PENDING_EXTRA_DEATH_DATA.get());
         if (DeathApi.resolveEarlyInterceptors(deathContext) == DeathDecision.CANCEL) {
             deathContext.markCancelledBeforeAttempt();
@@ -812,7 +816,7 @@ public class GameFunctions {
 
             PlayerPsychoComponent component = PlayerPsychoComponent.KEY.get(victim);
 
-            if (!AllowPlayerDeath.EVENT.invoker().allowDeath(victim, killer, deathReason)) {
+            if (!DeathApi.invokeProtection(deathContext)) {
                 deathContext.markCancelledByProtection();
                 return;
             }
@@ -1020,16 +1024,15 @@ public class GameFunctions {
      * 由回放层决定是否把它当作第二个句子参数来展示。</p>
      */
     public static void killPlayer(PlayerEntity victim, boolean spawnBody, @Nullable PlayerEntity killer, Identifier deathReason, @Nullable NbtCompound extraDeathData) {
-        if (extraDeathData == null || extraDeathData.isEmpty()) {
-            killPlayer(victim, spawnBody, killer, deathReason);
-            return;
-        }
-
-        PENDING_EXTRA_DEATH_DATA.set(extraDeathData.copy());
+        // 附加数据从属于单次死亡请求，嵌套的反击或第二段伤害不能清除外层数据。
+        NbtCompound previous = PENDING_EXTRA_DEATH_DATA.get();
+        if (extraDeathData == null || extraDeathData.isEmpty()) PENDING_EXTRA_DEATH_DATA.remove();
+        else PENDING_EXTRA_DEATH_DATA.set(extraDeathData.copy());
         try {
-            killPlayer(victim, spawnBody, killer, deathReason);
+            killPlayerInternal(victim, spawnBody, killer, deathReason);
         } finally {
-            PENDING_EXTRA_DEATH_DATA.remove();
+            if (previous == null) PENDING_EXTRA_DEATH_DATA.remove();
+            else PENDING_EXTRA_DEATH_DATA.set(previous);
         }
     }
 

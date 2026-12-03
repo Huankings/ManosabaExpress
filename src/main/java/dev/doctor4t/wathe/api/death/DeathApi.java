@@ -1,5 +1,8 @@
 package dev.doctor4t.wathe.api.death;
 
+import dev.doctor4t.wathe.api.event.AllowPlayerDeath;
+import net.minecraft.entity.player.PlayerEntity;
+
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.NotNull;
 
@@ -162,6 +165,26 @@ public final class DeathApi {
 
     public static @NotNull DeathDecision resolveEarlyInterceptors(@NotNull DeathContext context) {
         return resolveInterceptors(EARLY_INTERCEPTORS, context);
+    }
+
+    private static final ThreadLocal<DeathContext> ACTIVE_PROTECTION = new ThreadLocal<>();
+
+    /** 在原保护回调外保留当前死亡上下文；嵌套的替死/反击不会覆盖外层。 */
+    public static boolean invokeProtection(DeathContext context) {
+        DeathContext previous = ACTIVE_PROTECTION.get();
+        ACTIVE_PROTECTION.set(context);
+        try {
+            return AllowPlayerDeath.EVENT.invoker().allowDeath(context.victim(), context.killer(), context.deathReason());
+        } finally {
+            if (previous == null) ACTIVE_PROTECTION.remove();
+            else ACTIVE_PROTECTION.set(previous);
+        }
+    }
+
+    /** 消耗型护盾成功挡伤时调用，再从 AllowPlayerDeath 返回 false。免疫、替死等无需标记。 */
+    public static void markShieldAbsorbed(PlayerEntity victim) {
+        DeathContext context = ACTIVE_PROTECTION.get();
+        if (context != null && context.victim() == victim) context.markBlockedByShield();
     }
 
     public static void invokeBeforeAttempt(@NotNull DeathContext context) {

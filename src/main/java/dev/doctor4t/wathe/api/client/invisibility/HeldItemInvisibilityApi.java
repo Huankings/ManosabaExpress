@@ -48,6 +48,8 @@ public final class HeldItemInvisibilityApi {
      * 这样扩展职业 mod 不需要自己再写任何渲染 mixin。</p>
      */
     private static final Map<Role, Set<Item>> ROLE_HIDDEN_ITEMS = new HashMap<>();
+    /** 所有职业都能主动拿出的隐藏物品。此集合同时参与渲染和 Wathe 的 Actionbar 提示。 */
+    private static final Set<Item> GLOBAL_HIDDEN_ITEMS = new HashSet<>();
 
     /**
      * 动态隐藏规则给“附体 / 控制 / 变身”等需要按状态决定的场景使用。
@@ -57,6 +59,11 @@ public final class HeldItemInvisibilityApi {
     private static long nextOrder = 0L;
 
     private HeldItemInvisibilityApi() {
+    }
+
+    /** 注册不绑定职业的主动隐藏物品，沿用 Wathe 的主副手检测、存活条件与提示。 */
+    public static synchronized void registerHiddenItem(@NotNull Item item) {
+        GLOBAL_HIDDEN_ITEMS.add(Objects.requireNonNull(item, "item"));
     }
 
     /**
@@ -206,7 +213,7 @@ public final class HeldItemInvisibilityApi {
     }
 
     /**
-     * 判断玩家主手和副手里，是否至少有一个命中了“主动职业物品隐藏”规则。
+     * 判断玩家主手和副手里，是否至少有一个命中了“主动隐藏物品”规则。
      *
      * <p>这和 {@link #hasHiddenHeldItem(PlayerEntity)} 的区别是：
      * 它不会把 Controlled 这种“被动隐藏任意物品”的动态规则算进去。
@@ -228,7 +235,7 @@ public final class HeldItemInvisibilityApi {
         }
 
         Role role = gameWorld.getRole(holder);
-        return role != null && hasRegisteredHiddenItem(role, stack.getItem());
+        return hasRegisteredHiddenItem(role, stack.getItem());
     }
 
     private static boolean matchesInvisibleRule(
@@ -249,11 +256,12 @@ public final class HeldItemInvisibilityApi {
             }
         }
 
-        // 再跑最常见的“职业 + 物品”静态规则。
-        return role != null && hasRegisteredHiddenItem(role, stack.getItem());
+        // 静态物品规则由渲染与手持提示共用。
+        return hasRegisteredHiddenItem(role, stack.getItem());
     }
 
-    private static synchronized boolean hasRegisteredHiddenItem(@NotNull Role role, @NotNull Item item) {
+    private static synchronized boolean hasRegisteredHiddenItem(@Nullable Role role, @NotNull Item item) {
+        if (GLOBAL_HIDDEN_ITEMS.contains(item)) return true;
         Set<Item> items = ROLE_HIDDEN_ITEMS.get(role);
         return items != null && items.contains(item);
     }

@@ -8,6 +8,8 @@
     "AbstractBlockInvoker",
     "AbstractBlockSettingsMixin",
     "DedicatedPlayerManagerMixin",
+    "DoorCollisionMixin",
+    "DoorRaycastMixin",
     "EntityMixin",
     "EntityViewMixin",
     "FishingBobberEntityMixin",
