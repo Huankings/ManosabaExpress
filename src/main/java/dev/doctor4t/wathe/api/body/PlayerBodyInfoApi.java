@@ -5,7 +5,6 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.death.DeathContext;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.cca.PlayerPoisonComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
@@ -60,7 +59,8 @@ public final class PlayerBodyInfoApi {
         PlayerEntity victim = context.victim();
         GameWorldComponent gameWorld = GameWorldComponent.KEY.get(victim.getWorld());
         Role victimRole = gameWorld.getRole(victim);
-        UUID killerUuid = resolveKillerUuid(context);
+        // 只使用这次死亡的归因。死者身上尚未发作的毒、回放皮套都不能成为凶手。
+        UUID killerUuid = context.attributedKillerUuid();
         String killerName = resolvePlayerName(context, killerUuid);
         Role killerRole = killerUuid == null ? null : gameWorld.getRole(killerUuid);
 
@@ -111,21 +111,6 @@ public final class PlayerBodyInfoApi {
         }
     }
 
-    private static @Nullable UUID resolveKillerUuid(@NotNull DeathContext context) {
-        NbtCompound extra = context.extraDeathDataAtStart();
-        if (extra != null && extra.containsUuid("replay_actor")) {
-            return extra.getUuid("replay_actor");
-        }
-        if (context.killer() != null) {
-            return context.killer().getUuid();
-        }
-        if (extra != null && extra.containsUuid("poisoner")) {
-            return extra.getUuid("poisoner");
-        }
-        UUID poisoner = PlayerPoisonComponent.KEY.get(context.victim()).getPoisoner();
-        return poisoner;
-    }
-
     private static @Nullable String resolvePlayerName(@NotNull DeathContext context, @Nullable UUID playerUuid) {
         if (playerUuid == null) {
             return null;
@@ -135,7 +120,8 @@ public final class PlayerBodyInfoApi {
         }
 
         NbtCompound extra = context.extraDeathDataAtStart();
-        if (extra != null && extra.contains("replay_actor_name")) {
+        if (extra != null && extra.containsUuid("replay_actor")
+                && playerUuid.equals(extra.getUuid("replay_actor")) && extra.contains("replay_actor_name")) {
             String replayName = extra.getString("replay_actor_name");
             if (!replayName.isBlank()) {
                 return replayName;

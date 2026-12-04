@@ -888,22 +888,7 @@ public class GameFunctions {
 
                 NbtCompound pendingExtraDeathData = PENDING_EXTRA_DEATH_DATA.get();
                 NbtCompound deathData = pendingExtraDeathData == null ? new NbtCompound() : pendingExtraDeathData.copy();
-                if (deathReason.equals(GameConstants.DeathReasons.POISON) || deathReason.equals(GameConstants.DeathReasons.BED_POISON)) {
-                    PlayerPoisonComponent poisonComponent = PlayerPoisonComponent.KEY.get(victim);
-                    if (poisonComponent.getPoisoner() != null) {
-                        deathData.putUuid("poisoner", poisonComponent.getPoisoner());
-                    }
-                    if (poisonComponent.getPoisonData() != null) {
-                        NbtCompound poisonData = poisonComponent.getPoisonData();
-                        if (poisonData.contains("item")) {
-                            deathData.putString("item", poisonData.getString("item"));
-                        }
-                        if (poisonData.contains("item_name")) {
-                            deathData.putString("item_name", poisonData.getString("item_name"));
-                        }
-                        deathData.put("poison_data", poisonData);
-                    }
-                }
+                // 毒发的物品、施毒者与附加快照由毒发入口随本次请求传入。
                 NbtCompound damageReplayData = resolveDamageReplayData(killer, deathReason, deathData);
                 if (damageReplayData != null) {
                     if (damageReplayData.contains("item") && !deathData.contains("item")) {

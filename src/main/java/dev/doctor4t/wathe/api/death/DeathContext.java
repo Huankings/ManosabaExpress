@@ -12,6 +12,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * 一次 Wathe 统一死亡流程的上下文。
@@ -21,6 +22,9 @@ import java.util.Set;
  * 不要再用 ThreadLocal 自己猜“这次到底有没有真正死亡”。</p>
  */
 public final class DeathContext {
+    /** 延迟伤害或代理攻击可用此附加死亡字段声明真实归因，支持离线玩家。 */
+    public static final String ATTRIBUTED_KILLER_KEY = "attributed_killer";
+
     private final PlayerEntity victim;
     private final boolean requestedSpawnBody;
     @Nullable
@@ -29,6 +33,7 @@ public final class DeathContext {
     private final boolean victimAliveAtStart;
     @Nullable
     private final NbtCompound extraDeathDataAtStart;
+    private @Nullable UUID attributedKillerUuid;
 
     private boolean cancelledBeforeAttempt;
     private boolean beforeAttemptStarted;
@@ -54,6 +59,14 @@ public final class DeathContext {
         this.deathReason = deathReason;
         this.victimAliveAtStart = GameFunctions.isPlayerAliveAndSurvival(victim);
         this.extraDeathDataAtStart = extraDeathDataAtStart == null ? null : extraDeathDataAtStart.copy();
+        // 归因来自本次死亡请求。实体可能已经离线，但毒发仍可携带施毒者 UUID。
+        if (extraDeathDataAtStart != null && extraDeathDataAtStart.containsUuid(ATTRIBUTED_KILLER_KEY)) {
+            this.attributedKillerUuid = extraDeathDataAtStart.getUuid(ATTRIBUTED_KILLER_KEY);
+        } else if (killer != null) {
+            this.attributedKillerUuid = killer.getUuid();
+        } else if (extraDeathDataAtStart != null && extraDeathDataAtStart.containsUuid("poisoner")) {
+            this.attributedKillerUuid = extraDeathDataAtStart.getUuid("poisoner");
+        }
     }
 
     public @NotNull PlayerEntity victim() {
@@ -92,6 +105,16 @@ public final class DeathContext {
 
     public @Nullable PlayerEntity killer() {
         return this.killer;
+    }
+
+    /** 本次死亡实际归因的玩家，可在其离线时读取。回放使用的伪装身份不参与归因。 */
+    public @Nullable UUID attributedKillerUuid() {
+        return this.attributedKillerUuid;
+    }
+
+    /** 由拥有代理攻击实体的扩展在死亡前置阶段声明真实的玩家所有者。 */
+    public void attributeKillerTo(@NotNull UUID playerUuid) {
+        this.attributedKillerUuid = playerUuid;
     }
 
     public @NotNull Identifier deathReason() {

@@ -114,12 +114,20 @@ public class PlayerPoisonComponent implements AutoSyncedComponent, ServerTicking
                  * 扩展模组后续如果给真实中毒补充了自己的 item / item_name，
                  * 也能顺着同一条链路被 death replay 正确读取出来。
                  */
+                // 只有毒发入口能将本次毒的归因带入死亡流程，包括自定义毒死因和离线施毒者。
+                NbtCompound deathData = this.poisonData == null ? new NbtCompound() : this.poisonData.copy();
+                if (this.poisonData != null) {
+                    deathData.put("poison_data", this.poisonData.copy());
+                }
+                if (this.poisoner != null) {
+                    deathData.putUuid("poisoner", this.poisoner);
+                }
                 GameFunctions.killPlayer(
                         this.player,
                         true,
                         this.poisoner == null ? null : this.player.getWorld().getPlayerByUuid(this.poisoner),
                         this.poisonSource,
-                        this.poisonData
+                        deathData
                 );
                 this.poisoner = null;
                 this.poisonSource = GameConstants.DeathReasons.POISON;

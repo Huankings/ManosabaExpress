@@ -125,6 +125,10 @@ Wathe 是一个基于 **Minecraft 1.21.1 + Fabric** 的列车狼人杀 / 社交�
 
 ### 死亡流程
 
+验尸与击杀历史使用 `DeathContext.attributedKillerUuid()` 读取本次死亡归因。毒发入口随死亡请求携带施毒者 UUID 与物品快照，施毒者离线也能归因。带毒玩家死于坠落等其他无凶手原因时，尸体会保留无凶手状态。延迟伤害可在死亡请求的附加数据里写入 `DeathContext.ATTRIBUTED_KILLER_KEY`，代理攻击也可在前置阶段调用 `attributeKillerTo(uuid)` 指定真实所有者。回放的 `replay_actor` 用于展示身份。
+
+扩展在确认死亡后的回调中使用此归因，并排除自杀与代理死亡。仅持有尸体离线快照的事件可调用 `ReplayGenerator.formatPlayerName(uuid, name, role)`，沿用 Wathe 的阵营色、职业色及回放显示模式。
+
 玩家死亡统一走 `GameFunctions.killPlayer(...)`：
 
 - 将玩家切到旁观模式，清理心情任务，必要时生成尸体实体；

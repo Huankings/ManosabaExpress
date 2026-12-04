@@ -436,6 +436,11 @@ public final class ReplayGenerator {
         return formatPlayerName(uuid, playerInfoCache, displayMode);
     }
 
+    /** 某个事件只有离线玩家的身份快照时，按当前回放的显示模式着色。 */
+    public static Text formatPlayerName(@NotNull UUID uuid, @NotNull String name, @NotNull Role role) {
+        return formatPlayerName(uuid, Map.of(uuid, buildPlayerInfo(name, role)));
+    }
+
     /**
      * 按指定模式格式化玩家显示名。
      *

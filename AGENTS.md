@@ -572,6 +572,10 @@ Wathe 的地图雾和扩展职业临时雾效统一走：
 
 ### 临时参与者与代理死亡
 
+- 击杀历史与真实尸体从 `DeathContext.attributedKillerUuid()` 读取本次归因。使用 `confirmedDeath()` 检查击杀成立，按玩法排除自杀。确认后仍需要保留先前结果的机制应在延迟复活、特殊存活恢复前处理。
+- 毒发入口随本次死亡请求传入 `poisoner` UUID 和毒物快照。尚未发作的毒不参与其他死因归因。需要离线归因的延迟伤害通过 `DeathContext.ATTRIBUTED_KILLER_KEY` 随附加死亡数据传入实际来源，也可在 `registerBeforeAttempt` 中通过 `attributeKillerTo(uuid)` 指定代理攻击的真实所有者。`replay_actor` 专用于回放身份。
+- 回放中需要以离线尸体快照兜底时调用 `ReplayGenerator.formatPlayerName(uuid, name, role)`，沿用既有显示模式。
+
 需要让一个玩家暂时操作另一名玩家的身体、但仍保留两人的真实职业身份时，使用 `PlayerParticipationApi.register(Rule)` 声明玩法维度，不要改写真实角色表。`effectiveRole(world, uuid, assigned)` 按注册顺序传递有效职业；`countsForVictory`、`canUseShop`、`ticksMood` 和 `canChangeCamera` 必须由所有规则同意；`taskBeneficiary` 使用首个返回不同玩家的规则作为任务收益归属。
 
 时停扩展的玩家/世界组件、`TimekeeperSnapshotParticipant` 和 `TimekeeperRewindListener` 共用同一组外部 ID 唯一性校验；同一扩展同时注册快照参与者和生命周期监听器时，必须使用两个不同的 `Identifier`。重复 ID 会在模组初始化期直接抛出异常，而不是延迟到第一次回溯。
