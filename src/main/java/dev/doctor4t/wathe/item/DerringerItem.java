@@ -2,7 +2,6 @@ package dev.doctor4t.wathe.item;
 
 import dev.doctor4t.wathe.Wathe;
 import dev.doctor4t.wathe.api.combat.WeaponTargetingApi;
-import dev.doctor4t.wathe.api.visibility.TargetVisibilityApi;
 import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.client.particle.HandParticle;
 import dev.doctor4t.wathe.client.render.WatheRenderLayers;
@@ -92,19 +91,7 @@ public class DerringerItem extends RevolverItem {
     }
 
     public static @Nullable HitResult getGunAttackTarget(PlayerEntity user, ItemStack stack) {
-        HitResult visibleTarget = user.getMainHandStack() == stack ? getGunTarget(user) : getGunTarget(user, stack);
-        if (visibleTarget instanceof EntityHitResult entityHitResult) {
-            /*
-             * 继续兼容旧扩展对德林加准心目标的窄修正。
-             * 只有当可见目标本身允许 ATTACK 时，客户端才把它作为真实开火目标发给服务端。
-             */
-            return TargetVisibilityApi.canAttackEntity(user, entityHitResult.getEntity()) ? visibleTarget : null;
-        }
-        /*
-         * 非实体 HitResult 只表示准心显示没有玩家目标，不能直接结束真实开火目标选择。
-         * 德林加射程短，伪装尸体常常贴着地面或墙边；如果这里把 MISS/方块命中直接返回，
-         * 客户端仍会向服务端发送 -1，看起来就像 ATTACK 语义完全没有生效。
-         */
+        // 短射程与左轮使用同一方块规则。真实开火的目标覆写按 ATTACK 权限直接解析。
         return WeaponTargetingApi.resolveAttackableGunTarget(user, stack, GameConstants.DERRINGER_TARGET_RANGE);
     }
 }

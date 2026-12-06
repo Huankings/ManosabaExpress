@@ -3,7 +3,6 @@ package dev.doctor4t.wathe.client.gui;
 import dev.doctor4t.wathe.api.client.gui.CrosshairHudApi;
 import dev.doctor4t.wathe.api.combat.BatAttackApi;
 import dev.doctor4t.wathe.api.combat.WeaponTargetingApi;
-import dev.doctor4t.wathe.api.visibility.TargetVisibilityApi;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.item.DerringerItem;
@@ -16,7 +15,6 @@ import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.entity.player.ItemCooldownManager;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import org.jetbrains.annotations.NotNull;
 
@@ -50,12 +48,10 @@ public class CrosshairRenderer {
         ItemStack mainHandStack = context.mainHandStack();
         if (mainHandStack.isOf(WatheItems.REVOLVER) && !player.getItemCooldownManager().isCoolingDown(mainHandStack.getItem())) {
             HitResult visibleTarget = RevolverItem.getGunTarget(player);
-            target = visibleTarget instanceof EntityHitResult entityHitResult
-                    && TargetVisibilityApi.canAttackEntity(player, entityHitResult.getEntity());
+            target = WeaponTargetingApi.isSameEntityTarget(visibleTarget, RevolverItem.getGunAttackTarget(player));
         } else if (mainHandStack.isOf(WatheItems.DERRINGER) && !player.getItemCooldownManager().isCoolingDown(mainHandStack.getItem())) {
             HitResult visibleTarget = DerringerItem.getGunTarget(player);
-            target = visibleTarget instanceof EntityHitResult entityHitResult
-                    && TargetVisibilityApi.canAttackEntity(player, entityHitResult.getEntity());
+            target = WeaponTargetingApi.isSameEntityTarget(visibleTarget, DerringerItem.getGunAttackTarget(player));
         } else if (mainHandStack.isOf(WatheItems.KNIFE)) {
             ItemCooldownManager manager = player.getItemCooldownManager();
             HitResult visibleTarget = KnifeItem.getKnifeTarget(player);
@@ -72,10 +68,7 @@ public class CrosshairRenderer {
         } else if (BatAttackApi.isBatWeapon(player, mainHandStack)) {
             float progress = BatAttackApi.getAttackProgress(player, mainHandStack, context.tickDelta());
             if (progress >= GameConstants.BAT_FULL_CHARGE
-                    && context.client().crosshairTarget instanceof EntityHitResult result
-                    && result.getEntity() instanceof PlayerEntity targetPlayer
-                    && TargetVisibilityApi.canTargetPlayer(player, targetPlayer)) {
-                target = true;
+                    && BatAttackApi.hasVisibleAttackTarget(player, context.client().crosshairTarget)) {
                 CrosshairHudApi.renderBatProgressCrosshair(context, true, true, GameConstants.BAT_FULL_CHARGE);
             } else {
                 CrosshairHudApi.renderBatProgressCrosshair(context, false, false, progress);

@@ -16,6 +16,8 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.hit.HitResult;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -52,6 +54,24 @@ public final class BatAttackApi {
                 ? GameConstants.BAT_FULL_CHARGE : player.getAttackCooldownProgress(tickDelta);
     }
 
+    /** 球棒左键使用近战碰撞形状；原版已经选中更近的非玩家实体时，仍把点击交回原版。 */
+    public static @Nullable EntityHitResult getAttackTarget(@NotNull PlayerEntity player, @Nullable HitResult vanillaTarget) {
+        EntityHitResult target = WeaponTargetingApi.getAttackableAlivePlayerTarget(player, player.getEntityInteractionRange());
+        if (target != null && vanillaTarget instanceof EntityHitResult vanillaHit
+                && !(vanillaHit.getEntity() instanceof PlayerEntity)
+                && player.getEyePos().squaredDistanceTo(vanillaHit.getPos()) <= player.getEyePos().squaredDistanceTo(target.getPos())) {
+            return null;
+        }
+        return target;
+    }
+
+    /** 准心与真实攻击必须指向同一玩家，避免通过球棒高亮识破伪装。 */
+    public static boolean hasVisibleAttackTarget(@NotNull PlayerEntity player, @Nullable HitResult vanillaTarget) {
+        return WeaponTargetingApi.isSameEntityTarget(
+                WeaponTargetingApi.getVisibleAlivePlayerTarget(player, player.getEntityInteractionRange()),
+                getAttackTarget(player, vanillaTarget));
+    }
+
     /**
      * Wathe 的玩家攻击入口。返回 true 表示本次调用已由球棒规则处理。
      * 注册物品被禁止、未蓄满或没有合法目标时不回退为普通原版攻击。
@@ -66,7 +86,8 @@ public final class BatAttackApi {
         // 非玩家目标和原版旁观交互不进入扩展结算；隐藏状态与存活资格在服务端再核验。
         if (mode == HitMode.DISABLED || !(target instanceof PlayerEntity playerTarget)
                 || playerTarget == attacker || !GameFunctions.isPlayerAliveAndSurvival(playerTarget)
-                || !TargetVisibilityApi.canAttackPlayer(attacker, playerTarget)) {
+                || !TargetVisibilityApi.canAttackPlayer(attacker, playerTarget)
+                || !passesServerObstruction(attacker, playerTarget)) {
             return true;
         }
         if (mode != HitMode.DEBUG_LETHAL && !isFullyCharged(attacker)) {
@@ -97,11 +118,22 @@ public final class BatAttackApi {
                 || !TargetVisibilityApi.canAttackPlayer(attacker, playerTarget)) {
             return false;
         }
+        if (!passesServerObstruction(attacker, playerTarget)) {
+            // 球棒命中被真实遮挡时消费这次攻击入口，不能继续落到普通攻击或其它击杀机制。
+            return true;
+        }
         // 原版球棒及现有疯魔近战的死因、声音和蓄力行为延续原流程。
         Identifier reason = psychoWeapon ? profile.meleeDeathReason() : GameConstants.DeathReasons.BAT;
         applyLethalHit(attacker, playerTarget, stack, reason);
         playHitSound(attacker, playerTarget, attacker, psychoWeapon ? profile.hitSound() : WatheSounds.ITEM_BAT_HIT);
         return true;
+    }
+
+    private static boolean passesServerObstruction(PlayerEntity attacker, PlayerEntity target) {
+        // 原版实体攻击包只做粗距离检查。这里补上服务端的近战射程和遮挡复核，覆盖注册球棒和疯魔近战。
+        return !(attacker instanceof ServerPlayerEntity)
+                || WeaponTargetingApi.hasClearPathToTarget(attacker, target, attacker.getEntityInteractionRange(),
+                        WeaponTargetingApi.BlockPolicy.STANDARD);
     }
 
     private static HitMode resolveMode(@Nullable Registration registration, PlayerEntity player, ItemStack stack) {

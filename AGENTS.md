@@ -401,7 +401,10 @@ Harpymodloader.setRoleMaximum(MY_ROLE, 1);
 
 `TargetVisibilityApi` 面向“某个观察者是否能看见 / 选中 / 交互 / 攻击某个玩家或玩家尸体”。它会接入 Wathe 的玩家和尸体渲染、`LivingEntity#canHit` 客户端选中、RoleNameHud 尸体射线、默认刀枪准心目标、尸袋、匕首 / 枪击服务端命中和本能描边。扩展隐藏尸体或隐藏玩家时优先注册 API 规则，不要再 mixin `PlayerBodyEntityRenderer`、`LivingEntity#canHit`、`RoleNameRenderer` 或 `CrosshairRenderer`；服务端职业能力和物品仍必须在自己的 handler 里调用 `canInteractWithBody(...)`、`canInteractWithPlayer(...)`、`canAttackPlayer(...)` / `canAttackEntity(...)` 重新校验。
 
-`WeaponTargetingApi` 面向客户端武器发包前的射线目标选择和服务端距离复核。准心、HUD 和名字提示走 `getVisibleAlivePlayerTarget(...)` / `resolveVisibleGunTarget(...)`，真实攻击发包走 `getAttackableAlivePlayerTarget(...)` / `resolveAttackableGunTarget(...)`；“可命中”准心用 `isSameEntityTarget(...)` 确认 VISIBLE 与 ATTACK 指向同一实体。服务端收到客户端实体 id 后用 `isWithinTargetingRange(source, target, range)` 按攻击者眼睛到目标扩张后碰撞箱的最近点校验距离，禁止再用 `Entity#distanceTo(...)` 与客户端射线距离比较，否则会在碰撞箱边缘产生假锁定。该 helper 只负责距离，主手、冷却、存活、墙体和 ATTACK 权限仍由包接收器权威校验。扩展武器不要再自己维护一套 `ProjectileUtil` + `TargetVisibilityApi` 组合逻辑。
+`WeaponTargetingApi` 提供客户端选人和服务端命中复核。准心、HUD 和名字提示走 visible 入口，真实发包走 attackable 入口。准心通过 `isSameEntityTarget(...)` 确认两种权限命中同一实体。枪械目标覆写可以通过 `GunTargetContext.purpose()` 区分预览和发包。
+
+- `BlockPolicy.STANDARD` 用于匕首、球棒和普通能力。`FIREARM` 额外跳过 `minecraft:leaves` 方块标签。两种规则都跳过无碰撞草花，台阶、栏杆、玻璃板和门只按实际碰撞形状遮挡。通过 `raycast(...)` 查询自定义实体或偏移视角，通过 `raycastBlockingBlock(...)` 查询遮挡面。
+- 服务端既要按扩张碰撞箱复核距离，也要用 `hasClearPathToTarget(...)` 复核遮挡。普通枪击及可代替玩家的实体可使用 `GunShotContext.hasValidGeometry(...)`。权限、存活、手持物、冷却和职业逻辑由请求处理器检查。注册球棒和疯魔近战的左键、HUD、服务端遮挡走 `BatAttackApi`。
 
 ## 玩家碰撞机制 API
 

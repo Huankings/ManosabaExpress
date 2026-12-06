@@ -70,6 +70,9 @@ public record KnifeStabPayload(int target) implements CustomPayload {
                             targetEntity,
                             GameConstants.KNIFE_TARGET_RANGE
                     )
+                    // 玩家和扩展实体都先过同一条近战遮挡检查，再交给匕首处理器结算。
+                    || !WeaponTargetingApi.hasClearPathToTarget(player, targetEntity,
+                            GameConstants.KNIFE_TARGET_RANGE, WeaponTargetingApi.BlockPolicy.STANDARD)
                     || !TargetVisibilityApi.canAttackEntity(player, targetEntity)) {
                 return;
             }

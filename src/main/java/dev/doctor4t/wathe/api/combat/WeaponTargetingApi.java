@@ -2,20 +2,29 @@ package dev.doctor4t.wathe.api.combat;
 
 import dev.doctor4t.wathe.api.visibility.TargetVisibilityApi;
 import dev.doctor4t.wathe.game.GameFunctions;
+import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.item.ItemStack;
+import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.world.BlockView;
+import net.minecraft.world.RaycastContext;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.function.Predicate;
+
 /**
- * 武器客户端射线目标的公共工具。
+ * 客户端武器选人和服务端命中几何复核的公共工具。
  *
  * <p>这里把“准心显示目标”和“真实攻击目标”拆成两条明确入口：
  * 准心 / HUD / 名字提示只应使用 TARGET 语义，真实发包 / 命中结算才使用 ATTACK 语义。
@@ -23,6 +32,12 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class WeaponTargetingApi {
     private static final double DISTANCE_EPSILON = 1.0E-4D;
+
+    /** 有碰撞的非完整方块只在射线切到碰撞形状时拦截。枪械另外忽略树叶标签。 */
+    public enum BlockPolicy {
+        STANDARD,
+        FIREARM
+    }
 
     private WeaponTargetingApi() {
     }
@@ -42,7 +57,7 @@ public final class WeaponTargetingApi {
      * 获取真实攻击发包用的局内存活玩家目标。
      *
      * <p>扩展武器客户端准备发送 C2S 命中包时应调用这个方法。
-     * 服务端仍必须再次校验距离、手持物、冷却和 {@link TargetVisibilityApi#canAttackPlayer(PlayerEntity, PlayerEntity)}；
+     * 服务端仍必须再次校验距离、遮挡、手持物、冷却和 {@link TargetVisibilityApi#canAttackPlayer(PlayerEntity, PlayerEntity)}；
      * 客户端这里只负责避免“准心隐藏”和“真实攻击”共用同一条错误判定。</p>
      */
     public static @Nullable EntityHitResult getAttackableAlivePlayerTarget(@NotNull PlayerEntity user, double range) {
@@ -76,8 +91,7 @@ public final class WeaponTargetingApi {
     /**
      * 按“攻击者眼睛到目标可瞄准碰撞箱最近点”校验距离。
      *
-     * <p>{@link ProjectileUtil#getCollision(Entity, java.util.function.Predicate, double)} 会让射线
-     * 命中目标碰撞箱表面；如果服务端随后改用 {@link Entity#distanceTo(Entity)} 比较两个实体
+     * <p>武器射线命中目标碰撞箱表面；如果服务端随后改用 {@link Entity#distanceTo(Entity)} 比较两个实体
      * 的位置点，目标中心位于极限距离外时就会出现准心已变化、攻击却被拒绝的假反馈。
      * 这里把目标碰撞箱按 targeting margin 扩张，再取眼睛到盒子的最近点，使客户端准心、
      * C2S 发包与服务端验收共享同一种距离定义。</p>
@@ -89,16 +103,13 @@ public final class WeaponTargetingApi {
                                                  @NotNull Entity target,
                                                  double range,
                                                  boolean inclusive) {
-        if (range < 0.0D) {
+        if (!Double.isFinite(range) || range < 0.0D || source.getWorld() != target.getWorld()) {
             return false;
         }
 
         Vec3d eyePos = source.getEyePos();
         Box targetBox = target.getBoundingBox().expand(target.getTargetingMargin());
-        double closestX = MathHelper.clamp(eyePos.x, targetBox.minX, targetBox.maxX);
-        double closestY = MathHelper.clamp(eyePos.y, targetBox.minY, targetBox.maxY);
-        double closestZ = MathHelper.clamp(eyePos.z, targetBox.minZ, targetBox.maxZ);
-        double distanceSquared = eyePos.squaredDistanceTo(closestX, closestY, closestZ);
+        double distanceSquared = eyePos.squaredDistanceTo(closestPoint(targetBox, eyePos));
         double rangeSquared = range * range;
         return inclusive
                 ? distanceSquared <= rangeSquared + DISTANCE_EPSILON
@@ -132,27 +143,7 @@ public final class WeaponTargetingApi {
     }
 
     private static @Nullable EntityHitResult getAlivePlayerTarget(@NotNull PlayerEntity user, double range, boolean attack) {
-        if (attack) {
-            /*
-             * ATTACK 语义不能继续走 ProjectileUtil.getCollision。
-             *
-             * Wathe 会在客户端 LivingEntity#canHit 里接入 TARGET 语义，用来隐藏准心、名字和命中提示。
-             * 亡语杀手伪装尸体正是依赖这个入口：它拒绝 TARGET，但仍允许 ATTACK。
-             *
-             * ProjectileUtil.getCollision 在进入 predicate 前还会参考实体自己的 canHit()，因此会把
-             * “TARGET 被隐藏、ATTACK 允许”的玩家提前过滤掉。这里手写一条只服务真实攻击发包的射线，
-             * 直接询问 canAttackPlayer，并且仍比较方块命中距离，避免枪/刀/球棒补包变成穿墙攻击。
-             */
-            return getAttackableAlivePlayerTargetIgnoringTargetCanHit(user, range);
-        }
-
-        HitResult hitResult = ProjectileUtil.getCollision(
-                user,
-                entity -> entity instanceof PlayerEntity player
-                        && GameFunctions.isPlayerAliveAndSurvival(player)
-                        && canUsePlayer(user, player, attack),
-                range
-        );
+        HitResult hitResult = raycast(user, range, BlockPolicy.STANDARD, entity -> isPlayerCandidate(user, entity, attack));
         return hitResult instanceof EntityHitResult entityHitResult ? entityHitResult : null;
     }
 
@@ -160,16 +151,11 @@ public final class WeaponTargetingApi {
                                                         @NotNull ItemStack stack,
                                                         double range,
                                                         boolean attack) {
-        HitResult defaultTarget = attack
-                ? getAttackableAlivePlayerTargetIgnoringTargetCanHit(user, range)
-                : ProjectileUtil.getCollision(
-                user,
-                entity -> entity instanceof PlayerEntity player
-                        && GameFunctions.isPlayerAliveAndSurvival(player)
-                        && canUsePlayer(user, player, false),
-                range
-        );
-        HitResult resolvedTarget = GunShotApi.resolveTarget(new GunTargetContext(user, stack, range, defaultTarget));
+        HitResult hit = raycast(user, range, BlockPolicy.FIREARM, entity -> isPlayerCandidate(user, entity, attack));
+        // 保留公开覆写链的旧默认值语义：攻击未命中实体用 null，准心仍可读取方块或 MISS。
+        HitResult defaultTarget = attack && !(hit instanceof EntityHitResult) ? null : hit;
+        var purpose = attack ? GunTargetContext.Purpose.ATTACK : GunTargetContext.Purpose.VISIBLE;
+        HitResult resolvedTarget = GunShotApi.resolveTarget(new GunTargetContext(user, stack, range, defaultTarget, purpose));
         if (resolvedTarget instanceof EntityHitResult entityHitResult
                 && !canUseEntity(user, entityHitResult.getEntity(), attack)) {
             return null;
@@ -177,60 +163,123 @@ public final class WeaponTargetingApi {
         return resolvedTarget;
     }
 
-    private static @Nullable EntityHitResult getAttackableAlivePlayerTargetIgnoringTargetCanHit(
-            @NotNull PlayerEntity user,
-            double range
-    ) {
-        Vec3d eyePos = user.getEyePos();
-        Vec3d look = user.getRotationVec(1.0F).normalize();
-        Vec3d ray = look.multiply(range);
-        Vec3d endPos = eyePos.add(ray);
-        Box searchBox = user.getBoundingBox().stretch(ray).expand(1.0D);
+    /** 使用发起者眼位和朝向搜索扩展目标。predicate 负责实体类型及 TARGET 或 ATTACK 权限。 */
+    public static @NotNull HitResult raycast(@NotNull Entity source, double range, @NotNull BlockPolicy policy,
+                                             @NotNull Predicate<Entity> predicate) {
+        Vec3d start = source.getEyePos();
+        Vec3d end = start.add(source.getRotationVec(1.0F).normalize().multiply(range));
+        return raycast(source, start, end, policy, predicate);
+    }
 
-        /*
-         * 先算出方块阻挡距离，再找实体命中点。
-         * 这样我们虽然绕过了 LivingEntity#canHit 的 TARGET 过滤，但没有绕过墙、门、地板等实体前方阻挡。
-         */
-        double nearestDistanceSquared = range * range;
-        HitResult blockHit = user.raycast(range, 1.0F, false);
-        if (blockHit != null && blockHit.getType() != HitResult.Type.MISS) {
-            nearestDistanceSquared = Math.min(nearestDistanceSquared, eyePos.squaredDistanceTo(blockHit.getPos()));
+    /** 自定义起点和方向的武器射线，例如职业的后坐力偏移。返回最近的实体、遮挡面或 MISS。 */
+    public static @NotNull HitResult raycast(@NotNull Entity source, @NotNull Vec3d start, @NotNull Vec3d end,
+                                             @NotNull BlockPolicy policy, @NotNull Predicate<Entity> predicate) {
+        BlockHitResult blockHit = raycastBlockingBlock(source, start, end, policy);
+        boolean blocked = blockHit.getType() == HitResult.Type.BLOCK;
+        EntityHitResult entityHit = raycastEntities(source, start, blocked ? blockHit.getPos() : end, predicate);
+        if (entityHit != null && (!blocked
+                || start.squaredDistanceTo(entityHit.getPos()) < start.squaredDistanceTo(blockHit.getPos()))) {
+            return entityHit;
         }
+        return blockHit;
+    }
 
-        Entity bestEntity = null;
-        Vec3d bestHitPos = null;
-        for (Entity entity : user.getWorld().getOtherEntities(user, searchBox, entity ->
-                entity instanceof PlayerEntity target
-                        && entity != user
-                        && !entity.isSpectator()
-                        && GameFunctions.isPlayerAliveAndSurvival(target)
-                        && TargetVisibilityApi.canAttackPlayer(user, target))) {
+    /**
+     * 仅计算实体交点。需要按方块落点施放的能力可先找候选，再单独计算遮挡面。
+     * 普通武器直接调用 raycast，避免漏做遮挡裁剪。ATTACK 的调用者不需要询问 canHit，
+     * 因为客户端 canHit 包含 TARGET 伪装规则。
+     */
+    public static @Nullable EntityHitResult raycastEntities(@NotNull Entity source, @NotNull Vec3d start,
+                                                             @NotNull Vec3d end, @NotNull Predicate<Entity> predicate) {
+        Box searchBox = new Box(start, end).expand(1.0D);
+        double nearestDistanceSquared = start.squaredDistanceTo(end);
+        EntityHitResult nearest = null;
+        for (Entity entity : source.getWorld().getOtherEntities(source, searchBox, predicate)) {
             Box targetBox = entity.getBoundingBox().expand(entity.getTargetingMargin());
-            Vec3d hitPos = targetBox.contains(eyePos)
-                    ? eyePos
-                    : targetBox.raycast(eyePos, endPos).orElse(null);
+            Vec3d hitPos = targetBox.contains(start) ? start : targetBox.raycast(start, end).orElse(null);
             if (hitPos == null) {
                 continue;
             }
 
-            double distanceSquared = eyePos.squaredDistanceTo(hitPos);
-            if (distanceSquared <= nearestDistanceSquared + DISTANCE_EPSILON) {
+            double distanceSquared = start.squaredDistanceTo(hitPos);
+            if (nearest == null || distanceSquared < nearestDistanceSquared) {
                 nearestDistanceSquared = distanceSquared;
-                bestEntity = entity;
-                bestHitPos = hitPos;
+                nearest = new EntityHitResult(entity, hitPos);
             }
         }
 
-        return bestEntity == null ? null : new EntityHitResult(bestEntity, bestHitPos);
+        return nearest;
     }
 
-    private static boolean canUsePlayer(@NotNull PlayerEntity user, @NotNull PlayerEntity target, boolean attack) {
-        return attack
-                ? TargetVisibilityApi.canAttackPlayer(user, target)
-                : TargetVisibilityApi.canTargetPlayer(user, target);
+    public static @NotNull BlockHitResult raycastBlockingBlock(@NotNull Entity source, @NotNull Vec3d start,
+                                                                @NotNull Vec3d end, @NotNull BlockPolicy policy) {
+        return raycastBlockingBlock(source, start, end, policy, state -> false);
     }
 
-    private static boolean canUseEntity(@NotNull PlayerEntity user, @NotNull net.minecraft.entity.Entity entity, boolean attack) {
+    /** 显式的额外跳过条件只供已有职业规则使用，例如迈尔斯屠刀允许穿 Wathe 门。 */
+    public static @NotNull BlockHitResult raycastBlockingBlock(@NotNull Entity source, @NotNull Vec3d start,
+                                                                @NotNull Vec3d end, @NotNull BlockPolicy policy,
+                                                                @NotNull Predicate<BlockState> ignoreBlock) {
+        return source.getWorld().raycast(new RaycastContext(start, end, RaycastContext.ShapeType.COLLIDER,
+                RaycastContext.FluidHandling.NONE, source) {
+            @Override
+            public VoxelShape getBlockShape(BlockState state, BlockView world, BlockPos pos) {
+                if ((policy == BlockPolicy.FIREARM && state.isIn(BlockTags.LEAVES)) || ignoreBlock.test(state)) {
+                    return VoxelShapes.empty();
+                }
+                // 调用原上下文保留 Wathe 门的射线作用域。草花本身无碰撞，台阶和栏杆只遮住自己的实体部分。
+                return super.getBlockShape(state, world, pos);
+            }
+        });
+    }
+
+    /** 实体 id 包由服务器复核。保留网络延迟下的碰撞箱容错，遮挡测试不依赖收包瞬间的精确视角。 */
+    public static boolean hasClearPathToTarget(@NotNull Entity source, @NotNull Entity target, double range,
+                                               @NotNull BlockPolicy policy) {
+        if (source == target || source.getWorld() != target.getWorld() || !Double.isFinite(range) || range < 0.0D) {
+            return false;
+        }
+        Vec3d eye = source.getEyePos();
+        Box box = target.getBoundingBox().expand(target.getTargetingMargin());
+        Vec3d aimedPoint = box.raycast(eye, eye.add(source.getRotationVec(1.0F).normalize().multiply(range))).orElse(null);
+        if (aimedPoint != null && isClearToPoint(source, eye, aimedPoint, range, policy)) {
+            return true;
+        }
+        return hasClearPathToBox(source, eye, target, box, range, policy);
+    }
+
+    /** 与眼位复核使用同样的实形规则，可从爆点检查溅射是否被相邻遮挡隔开。 */
+    public static boolean hasClearPathToTarget(@NotNull Entity source, @NotNull Vec3d start, @NotNull Entity target,
+                                               double range, @NotNull BlockPolicy policy) {
+        return hasClearPathToBox(source, start, target, target.getBoundingBox(), range, policy);
+    }
+
+    private static boolean hasClearPathToBox(Entity source, Vec3d start, Entity target, Box box, double range,
+                                             BlockPolicy policy) {
+        return source != target && source.getWorld() == target.getWorld() && Double.isFinite(range) && range >= 0.0D
+                && (isClearToPoint(source, start, closestPoint(box, start), range, policy)
+                || isClearToPoint(source, start, target.getEyePos(), range, policy)
+                || isClearToPoint(source, start, box.getCenter(), range, policy));
+    }
+
+    private static boolean isClearToPoint(Entity source, Vec3d start, Vec3d end, double range, BlockPolicy policy) {
+        return start.squaredDistanceTo(end) <= range * range + DISTANCE_EPSILON
+                && raycastBlockingBlock(source, start, end, policy).getType() == HitResult.Type.MISS;
+    }
+
+    private static Vec3d closestPoint(Box box, Vec3d point) {
+        return new Vec3d(MathHelper.clamp(point.x, box.minX, box.maxX),
+                MathHelper.clamp(point.y, box.minY, box.maxY), MathHelper.clamp(point.z, box.minZ, box.maxZ));
+    }
+
+    private static boolean isPlayerCandidate(PlayerEntity user, Entity entity, boolean attack) {
+        return entity instanceof PlayerEntity target && !target.isSpectator()
+                && GameFunctions.isPlayerAliveAndSurvival(target)
+                && (attack ? TargetVisibilityApi.canAttackPlayer(user, target)
+                : target.canHit() && TargetVisibilityApi.canTargetPlayer(user, target));
+    }
+
+    private static boolean canUseEntity(@NotNull PlayerEntity user, @NotNull Entity entity, boolean attack) {
         return attack
                 ? TargetVisibilityApi.canAttackEntity(user, entity)
                 : TargetVisibilityApi.canTargetEntity(user, entity);

@@ -2,7 +2,6 @@ package dev.doctor4t.wathe.item;
 
 import dev.doctor4t.wathe.Wathe;
 import dev.doctor4t.wathe.api.combat.WeaponTargetingApi;
-import dev.doctor4t.wathe.api.visibility.TargetVisibilityApi;
 import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.client.particle.HandParticle;
 import dev.doctor4t.wathe.client.render.WatheRenderLayers;
@@ -74,23 +73,7 @@ public class RevolverItem extends Item {
     }
 
     public static @Nullable HitResult getGunAttackTarget(PlayerEntity user, ItemStack stack) {
-        HitResult visibleTarget = user.getMainHandStack() == stack ? getGunTarget(user) : getGunTarget(user, stack);
-        if (visibleTarget instanceof EntityHitResult entityHitResult) {
-            /*
-             * 先尊重旧扩展对 getGunTarget 的窄 mixin / 覆写：魔术师播放体、胆小鬼偏移射线等
-             * 都属于“客户端射线形状”而不是尸体伪装这类 TargetVisibility 例外。
-             * 如果这个可见目标本身不允许被攻击，则不要继续发包。
-             */
-            return TargetVisibilityApi.canAttackEntity(user, entityHitResult.getEntity()) ? visibleTarget : null;
-        }
-        /*
-         * getGunTarget 可能返回 MISS 或方块命中，而不是 Java null。
-         * 这些非实体结果只说明“准心显示没有玩家目标”，不能拦住下面的 ATTACK 射线；
-         * 否则亡语杀手尸体伪装站在地面/墙体前时，客户端会因为先拿到非实体 HitResult 而继续发送 -1。
-         *
-         * ATTACK 射线内部仍会比较方块阻挡距离，所以这里不会让左轮穿墙命中。
-         * 这样亡语杀手尸体伪装不会点亮准心，但仍能被真实枪击命中。
-         */
+        // 真实开火直接询问 ATTACK 覆写链，近处的伪装者可命中，也不会被身后可见玩家抢走发包。
         return WeaponTargetingApi.resolveAttackableGunTarget(user, stack, GameConstants.REVOLVER_TARGET_RANGE);
     }
 }

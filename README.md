@@ -625,6 +625,8 @@ ShopApi.registerRoleShop(MY_ROLE, player -> List.of(
 - 客户端隐藏不是权威防护，扩展职业自己的服务端 use / packet / attack handler 仍应调用 `canInteractWithBody(...)`、`canInteractWithPlayer(...)`、`canAttackPlayer(...)` 或 `canAttackEntity(...)`。
 - `WeaponTargetingApi` 提供客户端武器发包前的公共射线工具：准心 / HUD 使用 visible 入口，真实攻击发包使用 attackable 入口，枪械还可使用 `resolveVisibleGunTarget(...)` / `resolveAttackableGunTarget(...)` 接入 `GunShotApi` 目标覆写链；
 - 准心需要表达“现在确实可以命中”时，用 `isSameEntityTarget(visibleTarget, attackTarget)` 确认 VISIBLE 与 ATTACK 指向同一实体；服务端收到实体 id 后用 `isWithinTargetingRange(source, target, range)` 按眼睛到目标可瞄准碰撞箱的距离复核，不能再用实体中心 `distanceTo(...)` 与客户端射线比较。
+- 武器准心和命中都按方块实际碰撞形状检测。草、花、蕨等无碰撞植被可穿过。台阶、栏杆、玻璃板和门只在射线切到实体部分时遮挡。枪械使用 `BlockPolicy.FIREARM`，可穿过 `minecraft:leaves` 标签的树叶。匕首、球棒与非枪械能力使用 `STANDARD`，树叶继续遮挡。
+- 自定义角度、悦灵等实体可用 `WeaponTargetingApi.raycast(...)`，独立服务端结算用 `hasClearPathToTarget(...)` 复核遮挡。枪击上下文的 `hasValidGeometry(...)` 同时验证距离和枪械遮挡。枪械目标覆写通过 `GunTargetContext.purpose()` 查询预览或真实命中权限。
 
 `/instinct key toggle|hold|check` 可切换本能键模式：
 

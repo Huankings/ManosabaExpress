@@ -63,7 +63,7 @@ public final class GunShotContext {
      * 读取并校验“存活玩家目标”。
      *
      * <p>扩展枪械如果只允许击中局内存活玩家，应优先使用这个方法。
-     * 它会同时检查实体类型、Wathe 玩法存活状态和距离，并缓存命中目标，
+     * 它会同时检查实体类型、Wathe 玩法存活状态、距离和枪械遮挡，并缓存命中目标，
      * 让后续 {@link #modifyCooldown(int)} 可以知道这次冷却修正对应谁。</p>
      */
     public @Nullable PlayerEntity alivePlayerTarget(double range) {
@@ -75,7 +75,7 @@ public final class GunShotContext {
         if (!(entity instanceof PlayerEntity target)
                 || !GameFunctions.isPlayerAliveAndSurvival(target)
                 || !TargetVisibilityApi.canAttackPlayer(this.shooter, target)
-                || !isWithinRange(target, range, inclusive)) {
+                || !hasValidGeometry(target, range, inclusive)) {
             this.cachedPlayerTarget = null;
             return null;
         }
@@ -87,7 +87,7 @@ public final class GunShotContext {
      * 读取“玩家目标”，但不检查目标是否仍按玩法存活。
      *
      * <p>Wathe 默认左轮保留这个较宽入口，是为了兼容旧逻辑：服务端只按客户端传来的玩家 id
-     * 和距离判定命中，再由 {@code GameFunctions.killPlayer(...)} 自己决定这次死亡是否成立。</p>
+     * 复核距离和枪械遮挡，再由 {@code GameFunctions.killPlayer(...)} 自己决定这次死亡是否成立。</p>
      */
     public @Nullable PlayerEntity playerTarget(double range) {
         return playerTarget(range, true);
@@ -97,7 +97,7 @@ public final class GunShotContext {
         Entity entity = targetEntity();
         if (!(entity instanceof PlayerEntity target)
                 || !TargetVisibilityApi.canAttackPlayer(this.shooter, target)
-                || !isWithinRange(target, range, inclusive)) {
+                || !hasValidGeometry(target, range, inclusive)) {
             this.cachedPlayerTarget = null;
             return null;
         }
@@ -109,12 +109,11 @@ public final class GunShotContext {
         return this.cachedPlayerTarget;
     }
 
-    private boolean isWithinRange(@NotNull PlayerEntity target, double range, boolean inclusive) {
-        /*
-         * 枪械客户端选择的是射线与目标碰撞箱的交点，因此服务端也必须按同一碰撞箱口径验收。
-         * 这里仍只负责距离；目标存活与 ATTACK 权限由调用方前面的条件继续权威校验。
-         */
-        return WeaponTargetingApi.isWithinTargetingRange(this.shooter, target, range, inclusive);
+    /** 给接管悦灵、播放体等特殊实体的处理器复用，实体权限和身份仍由各处理器校验。 */
+    public boolean hasValidGeometry(@NotNull Entity target, double range, boolean inclusive) {
+        // 客户端只提交实体 id，服务器沿自身眼位与目标盒重新检查距离和遮挡。树叶沿用枪械规则。
+        return WeaponTargetingApi.isWithinTargetingRange(this.shooter, target, range, inclusive)
+                && WeaponTargetingApi.hasClearPathToTarget(this.shooter, target, range, WeaponTargetingApi.BlockPolicy.FIREARM);
     }
 
     /**
