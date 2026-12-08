@@ -23,6 +23,24 @@ public class WatheLangGen extends FabricLanguageProvider {
         WatheItems.registrar.generateLang(wrapperLookup, builder);
         WatheEntities.registrar.generateLang(wrapperLookup, builder);
 
+        // 英语由数据生成器统一维护，重新生成资源时一并保留菜单文字。
+        builder.add("wathe.menu.boot.enter", "Click or press Enter to continue");
+        builder.add("wathe.menu.boot.first", "Magical Girl");
+        builder.add("wathe.menu.boot.loading", "Loading…");
+        builder.add("wathe.menu.boot.second", "Witch Island Murder");
+        builder.add("wathe.menu.low", "Low");
+        builder.add("wathe.menu.motion", "Reduce Motion");
+        builder.add("wathe.menu.music", "Menu Music %s%%");
+        builder.add("wathe.menu.music.toggle", "Mute or restore menu music");
+        builder.add("wathe.menu.options", "Menu Appearance");
+        builder.add("wathe.menu.performance", "Menu Effects");
+        builder.add("wathe.menu.reload", "Reloading resources…");
+        builder.add("wathe.menu.standard", "Standard");
+        builder.add("wathe.stamina_hud", "Wathe Stamina: %s");
+        builder.add("wathe.stamina_hud.off", "Off");
+        builder.add("wathe.stamina_hud.borderless", "Borderless");
+        builder.add("wathe.stamina_hud.framed", "Framed");
+
 //        builder.add(WatheItems.LETTER.getTranslationKey() + ".instructions", "Instructions");
 //        builder.add("tip.letter.killer.tooltip1", "Thank you for taking this job. Please eliminate the following targets:");
 //        builder.add("tip.letter.killer.tooltip.target", "- %s");

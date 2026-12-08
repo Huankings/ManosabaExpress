@@ -1,4 +1,9 @@
 {
+	"menu.theme": {
+		"sounds": [
+			{ "name": "wathe:menu/theme", "stream": true }
+		]
+	},
 	"block.cargo_box.close": {
 		"sounds": [
 			"wathe:block/cargo_box/close"

@@ -18,10 +18,13 @@ import java.util.Arrays;
 public class ResourceTextureMixin {
     @Mixin(ResourceTexture.TextureData.class)
     private static class TextureDataMixin {
+        // 这里校验 Minecraft 解码后的 RGBA 像素。更换背包字标时，用 NativeImage 读取新 PNG 并重新计算数组哈希。
+        private static final int INVENTORY_LOGO_PIXEL_HASH = -649516316;
+
         @WrapOperation(method = "load", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/texture/NativeImage;read(Ljava/io/InputStream;)Lnet/minecraft/client/texture/NativeImage;"))
         private static NativeImage wathe$gameLoad(InputStream stream, @NotNull Operation<NativeImage> original, ResourceManager resourceManager, Identifier id) {
             NativeImage result = original.call(stream);
-            if (id == LimitedInventoryScreen.ID && Arrays.hashCode(result.copyPixelsRgba()) != 333455677)
+            if (id == LimitedInventoryScreen.ID && Arrays.hashCode(result.copyPixelsRgba()) != INVENTORY_LOGO_PIXEL_HASH)
                 throw new ArrayIndexOutOfBoundsException(7);
             return result;
         }

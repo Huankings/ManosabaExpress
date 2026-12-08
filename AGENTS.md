@@ -61,6 +61,7 @@
 - `src/main/java/dev/doctor4t/wathe/api/client/fog/FogOverrideApi.java`：客户端最终雾效 provider API，兼容原版地图雾与 Iris 标准 fog uniform。
 - `src/main/java/dev/doctor4t/wathe/mixin/client/scenery/RenderSystemFogStateMixin.java`：把 Wathe 最终雾距暴露给 RenderSystem getter，供 Iris `FogUniforms` 读取。
 - `src/main/java/dev/doctor4t/wathe/mixin/client/ui/InGameHudMixin.java`：Wathe 统一调度 `HudOverlayApi` 的客户端注入点，扩展侧一般不应再直接 mixin 这个类。
+- 客户端菜单从 `WatheClient#onInitializeClient` 进入 `MenuTheme.register()`，界面定位见 [游戏界面开发与联调](#游戏界面开发与联调)。
 
 ### Wathe API
 
@@ -226,6 +227,31 @@ kinssaba 使用 Yarn 命名，经济和任务收入集中在 `KinsWatheRoles.reg
 - `client/render/blockentity/PlushBlockEntityRenderer.java`：装饰方块渲染。
 
 StarryExpress 当前只作为指南书 / 图鉴和装饰 Mod 使用，不再定义或注册角色、词条及其玩法逻辑。指南书中的角色资料来自 Wathe、HarpyModLoader 和 NoellesRoles 的现有注册表；源码采用 Mojang 官方映射，构建时要在 `D:\哈比快车最新源码\starryexpress\StarryExpress1.3.2` 执行。
+
+## 游戏界面开发与联调
+
+改菜单时先读 [README 的游戏菜单界面索引](README.md#游戏菜单界面)，再按玩家的操作入口跟踪 [主题源码](src/main/java/dev/doctor4t/wathe/client/gui/menu) 和 [客户端菜单 mixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu)。编辑源码使用原生 `apply_patch`。涉及动画状态、模组兼容或原版回调的关键处写中文注释。
+
+| 本地对照 | 路径 |
+| --- | --- |
+| 网页菜单移植说明 | `D:\ai工作需求\mc游戏界面设计网页化\Wathe 菜单界面移植说明.md` |
+| 网页原型 | `D:\ai工作需求\mc游戏界面设计网页化\Manosaba-Express`，其中 `app.js` 管页面和触发，`effects.js` 管动效，`styles.css` 管样式 |
+| 历次菜单测试与需求 | `D:\哈比快车最新源码\wathe\txt要求\开发通用模板提示词\1\游戏界面前端修改.txt`，截图在 `D:\哈比快车最新源码\wathe\游戏界面图标` |
+| 整合包测试实例的模组目录 | `D:\mc\哈比快车整合包\versions\列车对方测试\.minecraft\versions\哈比快车测试\mods` |
+
+### 按现象定位
+
+- 主界面缺按钮或出现空行时，先查 `MenuTitleLayout.prepare / arrange`。按钮按翻译键识别，在模组装配完毕后集中排布。修改顺序时同步核对 Tab 焦点。菜单外观、音乐和版权的返回动效查 `MenuTheme.screenChanging / Page.layout / audioPanelPose`，动画范围按实际控件边界算到屏幕外。
+- 子页突然出现原版边框时，先查 `MenuTheme.Kind.of`，再核对该屏幕或控件是否覆写背景、按钮和标题。删除服务器、删除存档及难度锁共用 `ConfirmScreen`，在 `MenuTheme.CONFIRM_TITLES` 中用翻译键限定范围。创建世界标签由 `MenuWorldScreensMixin.Tabs` 接入原版 `TabManager#setCurrentTab`，离场控件仅由 `MenuWorldTabs.renderDeparting` 绘制，选页和表单状态归原版。
+- 动效跳帧、悬停卡住或点击位置偏移时，查 `MenuLifecycleMixin.WorldReveal`、`MenuTheme.prepareWidget / Pose` 与 `MenuButtonsMixin`。动效用单调时间逐帧计算，点击和拖动按同一位姿逆算。鼠标悬停与键盘焦点分别处理，列表内嵌按钮按实际绘制位置取样。
+- 资源包选中变黑底白框时，查 `MenuListMixin` 包裹的 `EntryListWidget#renderEntry` 选中背景调用，覆盖有无滚动条时的原版分支。跨栏跳动查 `MenuPackMotionMixin` 包裹的 `PackScreen#updatePackLists`，飞行卡片在 `GameRenderer` 提交 GUI 批次后绘制。重载叠字查 `MenuOverlayMixin`，失败后回退与重开列表查 `MenuPackReloadMixin` 和 `MenuNavigation`。出现 `ClosedChannelException` 时同时检查 `MenuSoundExecutorMixin`，流式 OGG 读取期间通过 `LockSupport.unpark` 唤醒声音线程，避免中断关闭 Fabric 共享资源通道。
+- 第三方界面先核对实际安装的 JAR 和运行中的 Screen 类。`MenuTheme.Kind.COMPAT` 管 Sodium、Reese’s Sodium Options、Iris、Controlling、ETF / EMF、Mod Menu、ReplayMod 和 RuOK 等入口的主题接入。Controlling 的键位行继续处理按键设置与冲突，No Chat Reports 继续绘制多人列表右侧状态图标，`MenuListIconMixin` 只收进左侧预览图和对应操作符号。ReplayMod 暂停页录制控件另查 `MenuReplayRecordingMixin`，ETF 返回资源包页的状态恢复另查 `MenuNavigation.beforeScreenChange`。
+
+### 编译与实机核对
+
+- 界面改动优先落在 Wathe 客户端。扩展源码只在联调确认存在兼容问题且任务允许时调整。纯文档更新校验链接和源码位置即可。
+- 任务要求完整联调时，先编译 Wathe，将 `build/libs/wathe-1.3.4-1.21.1.jar` 同步到四个扩展的 `libs`，按 [编译和 jar 传递顺序](#编译和-jar-传递顺序) 构建 HarpyModLoader、NoellesRoles、kinssaba 和 StarryExpress。StarryExpress 在工程根目录使用 `D:\gradle-9.4.1\bin\gradle.bat`。
+- 在整合包测试实例或其副本中用新 JAR 复现目标路径。改布局时检查普通分辨率和窄窗口、鼠标点击和 Tab 顺序。改动画时检查标准、低配和减少动态，以及进场时的快速返回。改资源包时检查两栏启用与移除、同栏换序、有无滚动条的选中样式，并在副本中验证失败回退。涉及单人存档创建、删除确认或难度锁时使用临时世界。
 
 ## 映射命名差异
 
@@ -784,7 +810,7 @@ cd "D:\哈比快车最新源码\kinswathe\kinssaba"
 .\gradlew.bat build
 
 cd "D:\哈比快车最新源码\starryexpress\StarryExpress1.3.2"
-.\gradlew.bat build
+& "D:\gradle-9.4.1\bin\gradle.bat" build
 ```
 
 StarryExpress 当前只构建指南书和装饰内容；其源码路径虽然位于 `src`，构建目录仍是父目录 `StarryExpress1.3.2`。

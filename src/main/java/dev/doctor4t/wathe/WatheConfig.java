@@ -10,6 +10,36 @@ public class WatheConfig extends MidnightConfig {
     public static boolean ultraPerfMode = false;
     @Entry
     public static boolean disableScreenShake = false;
+    @Client
+    @Hidden
+    @Entry
+    public static StaminaHudMode staminaHudMode = StaminaHudMode.FRAMED;
+
+    public static StaminaHudMode getStaminaHudMode() {
+        return staminaHudMode == null ? StaminaHudMode.FRAMED : staminaHudMode;
+    }
+
+    public static void setStaminaHudMode(StaminaHudMode mode) {
+        staminaHudMode = mode;
+        // 使用 MidnightConfig 的写盘实现。WatheConfig.writeChanges 还会重设视距，只供原配置界面使用。
+        new MidnightConfig() {}.writeChanges(Wathe.MOD_ID);
+    }
+
+    public enum StaminaHudMode {
+        OFF("off"),
+        BORDERLESS("borderless"),
+        FRAMED("framed");
+
+        private final String id;
+
+        StaminaHudMode(String id) {
+            this.id = id;
+        }
+
+        public String translationKey() {
+            return "wathe.stamina_hud." + this.id;
+        }
+    }
 
     @Override
     public void writeChanges(String modid) {

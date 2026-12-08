@@ -62,6 +62,7 @@ Wathe 是一个基于 **Minecraft 1.21.1 + Fabric** 的列车狼人杀 / 社交�
 | `src/main/java/dev/doctor4t/wathe/game` | 对局生命周期、游戏模式、地图效果、地图重置任务 |
 | `src/main/java/dev/doctor4t/wathe/command` | 管理员和玩家指令：心情、体力、碰撞、地图和调试开关 |
 | `src/main/java/dev/doctor4t/wathe/client` | 客户端 HUD、界面、渲染、模型、按键逻辑 |
+| [`client/gui/menu`](src/main/java/dev/doctor4t/wathe/client/gui/menu) 与 [`mixin/client/menu`](src/main/java/dev/doctor4t/wathe/mixin/client/menu) | 游戏菜单主题、过渡、列表与原生界面接入 |
 | `src/main/java/dev/doctor4t/wathe/config/datapack` | 地图投票和地图增强 JSON 读取 |
 | `src/main/java/dev/doctor4t/wathe/item` | 匕首、枪、毒药、鸡尾酒、钥匙、手雷等物品逻辑 |
 | `src/main/java/dev/doctor4t/wathe/block` | 列车方块、门、床、座椅、托盘、灯、玻璃等方块逻辑 |
@@ -92,6 +93,28 @@ Wathe 是一个基于 **Minecraft 1.21.1 + Fabric** 的列车狼人杀 / 社交�
 10. 初始化任务点扫描 / 同步系统和调度器。
 
 本项目有一处重要自改：`Wathe.executeSupporterCommand(...)` 已经取消 supporter 二次校验，只保留 Brigadier 指令本身的 OP 权限判断。也就是说，本地调试和服务器管理员可以正常执行原本需要 supporter entitlement 的测试指令。
+
+## 游戏菜单界面
+
+Manosaba Express 菜单由 `WatheClient#onInitializeClient` 调用 `MenuTheme.register()` 注册。`MenuTheme.Kind.of` 决定接入主题的屏幕，`MenuLifecycleMixin.WorldReveal` 在 `GameRenderer#render` 中采样单调时钟，每帧更新位姿。按钮回调、输入框、列表选择、存档和联网仍由 Minecraft 或对应模组处理。客户端注入点登记在 [wathe.mixins.json](src/main/resources/wathe.mixins.json) 的 `client` 列表。
+
+| 页面或问题 | 定位入口 |
+| --- | --- |
+| 首启、语言键闪现、加载粒子或旧背景闪现 | [MenuOverlayMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuOverlayMixin.java) 接入 `SplashOverlay`，[MenuArt](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuArt.java) 负责首启文案回退、粒子聚散和全屏加载画面。[MenuTitleScreenMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuTitleScreenMixin.java) 接续点击或按 Enter 后的主界面过渡。 |
+| 主界面按钮排布和返回动效 | [MenuTitleLayout](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuTitleLayout.java) 移除 `menu.online`（Minecraft Realms），同步调整视觉和 Tab 顺序为多人游戏在前、单人游戏在后，模组及底部工具按剩余行补位。[MenuTheme](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuTheme.java) 的 `screenChanging`、`Page.layout` 与 `audioPanelPose` 管理从子页返回时的位姿。菜单外观从上方进场，音乐面板、滑块、静音键和 `title.credits` 从下方进场，共用约 380 ms 的减速曲线。逐字标题与天平在 `MenuArt.title`。 |
+| 暂停菜单、选项、按钮悬停和滑块 | [MenuTheme](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuTheme.java) 的 `Page.layout` 驱动 Esc 标题和按钮的四角进退场。选项从父页打开时四角进场，`MenuLifecycleMixin.Options` 在返回父页时触发退场，子页往返沿用即时切换。[MenuButtonsMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuButtonsMixin.java) 接入真实渲染和命中，`MenuFonts.buttonLabel` 按字形块改变间距，`MenuSliderStyle` 统一滑轨和滑块。 |
+| 创建世界、难度锁、局域网、统计信息和进度 | [MenuWorldScreensMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuWorldScreensMixin.java) 与 [MenuWorldUi](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuWorldUi.java) 处理专用控件和进度窗体。[MenuWorldTabs](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuWorldTabs.java) 驱动「游戏 / 世界 / 更多」从屏幕外横向错峰切换。同排控件保持间距，原版 `TabManager` 保存输入与选项状态。主题同样覆盖游戏规则、实验性内容、数据包、世界自定义和预设子页。 |
+| 生成前准备、读取存档、保存退出和确认框 | [MenuScreenMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuScreenMixin.java) 与 `MenuTheme.isWorldPreparation` 接管指定的 `MessageScreen`，强制绘制的第一帧即显示完整状态。[MenuConfirmationMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuConfirmationMixin.java) 处理删除服务器、删除世界、锁定难度及数据包验证失败的确认页。 |
+| 服务器、存档和资源包列表 | [MenuListMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuListMixin.java) 处理卡片、选中状态、滚动和同栏换序，[MenuListIconMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuListIconMixin.java) 处理预览图留白，[MenuPackColumnsMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuPackColumnsMixin.java) 适配资源包窄窗口双栏。[MenuPackMotion](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuPackMotion.java) 按资源包 ID 配对，处理两栏启用、移除和快速回切。 |
+| 连接、进入或退出世界、资源包重载失败 | [MenuLifecycleMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuLifecycleMixin.java) 和 [MenuNavigation](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuNavigation.java) 管理加载画面和原列表的选择、搜索、滚动与焦点恢复。[MenuPackReloadMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuPackReloadMixin.java) 在手动应用资源包失败时恢复上次可用的资源包顺序，回退成功后重开资源包列表。 |
+
+### 菜单配置与资源
+
+- 主界面和原版选项中的「菜单外观」打开 [MenuOptionsScreen](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuOptionsScreen.java)。[MenuPreferences](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuPreferences.java) 将菜单性能、减少动态、音乐音量和上次非零音量存到实例的 `config/wathe-menu.json`。默认性能档为「标准」，减少动态关闭，音乐音量为 45%。「低配」降低菜单粒子、蝴蝶等二维效果开销，「减少动态」控制飞行和持续动画。
+- [MenuAudio](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuAudio.java) 使用 `wathe:menu.theme` 循环播放主界面一侧的音乐。替换曲目时可在资源包中覆盖 `assets/wathe/sounds/menu/theme.ogg`，或更新源码中的 [theme.ogg](src/main/resources/assets/wathe/sounds/menu/theme.ogg)。流式条目在 [sounds.json](src/main/resources/assets/wathe/sounds.json) 的 `menu.theme`，实际音量由菜单滑块和原版主音量共同决定。
+- [MenuCanvas](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuCanvas.java) 注册 `menu_surface` 和 `menu_sprite` 着色器。圆角、边线和贴图绘制分别从 [shaders/core](src/main/resources/assets/wathe/shaders/core) 和 [textures/gui/menu](src/main/resources/assets/wathe/textures/gui/menu) 定位。菜单翻译使用 `wathe.menu.*`。中文在 [zh_cn.json](src/main/resources/assets/wathe/lang/zh_cn.json)，英文维护 [WatheLangGen](src/main/java/dev/doctor4t/wathe/datagen/WatheLangGen.java) 与 [生成的 en_us.json](src/main/generated/assets/wathe/lang/en_us.json)。
+
+整合包的界面兼容入口、调试顺序和验收路径见 [AGENTS.md 的游戏界面开发与联调](AGENTS.md#游戏界面开发与联调)。
 
 ## 对局生命周期
 
@@ -460,6 +483,7 @@ resolver 必须是无副作用的纯选择器，两端条件应来自已同步�
 核心组件是 `PlayerStaminaComponent`，公开 API 是 `PlayerStaminaApi` 和 `PlayerMovementApi`。
 
 - `PlayerStaminaComponent` 保存当前体力、额外上限修正、本局初始化标记，并通过 `wathe:stamina` 同步。
+- 客户端体力条由 [StaminaHud](src/main/java/dev/doctor4t/wathe/client/gui/StaminaHud.java) 在 `MAIN_HUD` 绘制。辅助功能中的「wathe体力值」提供关、无边框和有边框三档，默认有边框，设置保存在本机 Wathe 配置中。
 - `PlayerStaminaApi` 提供 `setStamina(...)`、`addStamina(...)`、`drainStamina(...)`、`clearStamina()`、`fillStamina()`、`increaseMaxStamina(...)`、`decreaseMaxStamina(...)`、`resetMaxStaminaBonus()`、`getMaxStamina()`、`isExhausted()`、`canSprint(...)`、`canSelfMove(...)`、`canJump(...)` 和 `resolveMoodPenaltyProfile(...)`。
 - `PlayerMovementApi` 提供 `registerSpeedModifier(...)`、`resolveMovementSpeed(...)`、`isMovementControlActive(...)` 和 `resolveExtraSprintJumpSpeed(...)`；如果扩展职业要叠加加速、减速或覆盖速度，不要再自己 mixin `PlayerEntity#getMovementSpeed()` / `LivingEntity#jump()`。
 - 当前基础走路速度是 `0.07`，基础疾跑速度是 `0.1`。高心情或未启用惩罚时，疾跑每 tick 消耗 `1.0`，非疾跑每 tick 恢复 `0.8`。
