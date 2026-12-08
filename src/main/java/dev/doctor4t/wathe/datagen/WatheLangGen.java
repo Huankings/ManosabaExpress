@@ -40,6 +40,12 @@ public class WatheLangGen extends FabricLanguageProvider {
         builder.add("wathe.stamina_hud.off", "Off");
         builder.add("wathe.stamina_hud.borderless", "Borderless");
         builder.add("wathe.stamina_hud.framed", "Framed");
+        builder.add("wathe.mood_warning", "Wathe Breakdown Warning: %s");
+        builder.add("wathe.mood_warning.continuous", "Continuous Sampling");
+        builder.add("wathe.mood_warning.random", "Random Sampling");
+        builder.add("command.wathe.mood_warning.self", "Your breakdown warning is set to %s.");
+        builder.add("command.wathe.mood_warning.global", "Sent %s to %s online player(s). Skipped %s incompatible client(s).");
+        builder.add("command.wathe.mood_warning.unsupported", "Your client does not support changing the breakdown warning by command.");
 
 //        builder.add(WatheItems.LETTER.getTranslationKey() + ".instructions", "Instructions");
 //        builder.add("tip.letter.killer.tooltip1", "Thank you for taking this job. Please eliminate the following targets:");

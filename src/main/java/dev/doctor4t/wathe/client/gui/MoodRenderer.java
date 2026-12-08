@@ -1,6 +1,8 @@
 package dev.doctor4t.wathe.client.gui;
 
 import dev.doctor4t.wathe.Wathe;
+import dev.doctor4t.wathe.WatheConfig;
+import dev.doctor4t.wathe.WatheConfig.MoodWarningMode;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.client.mood.MoodHudApi;
 import dev.doctor4t.wathe.api.client.mood.MoodHudBar;
@@ -75,6 +77,8 @@ public class MoodRenderer {
     private static final Map<Identifier, TaskRenderer> renderers = new LinkedHashMap<>();
     // 旧客户端渲染字段继续保留，扩展的正式接入仍从 MoodHudContext 读取同一帧的数据。
     public static final Random random = new Random();
+    // 疯魔残影会按出生 tick 重设旧随机源的种子。警告每帧取样使用独立随机源，避免互相干扰。
+    private static final Random WARNING_RANDOM = new Random();
     public static float arrowProgress = 0f;
     public static float moodRender = 0f;
     public static float moodOffset = 0f;
@@ -205,9 +209,10 @@ public class MoodRenderer {
 
         float warning = getMoodWarningProgress(component, gameWorld, moodType);
         float shakeStrength = warning * GameConstants.MOOD_BREAKDOWN_SHAKE_STDDEV;
-        float maxShake = GameConstants.MOOD_BREAKDOWN_SHAKE_MAX_OFFSET;
-        float shakeX = MathHelper.clamp(motionWave(motionTime, 0.35f) * shakeStrength, -maxShake, maxShake);
-        float shakeY = MathHelper.clamp(motionWave(motionTime, 1.85f) * shakeStrength, -maxShake, maxShake);
+        MoodWarningMode warningMode = WatheConfig.getMoodWarningMode();
+        // 每帧只算一次 X/Y。图标、心情条、任务、警告文字与扩展样式共享同一对偏移。
+        float shakeX = sampleWarningShake(warningMode, motionTime, 0.35f, shakeStrength);
+        float shakeY = sampleWarningShake(warningMode, motionTime, 1.85f, shakeStrength);
 
         updateTasks(component, textRenderer, seconds, moodType == Role.MoodType.FAKE);
         moodAlpha = follow(moodAlpha, renderers.isEmpty() && warning <= 0f ? 0f : 1f, seconds, ALPHA_RESPONSE);
@@ -306,6 +311,18 @@ public class MoodRenderer {
         }
         float threshold = GameConstants.MOOD_BREAKDOWN_WARNING_THRESHOLD;
         return MathHelper.clamp((threshold - component.getMood()) / threshold, 0f, 1f);
+    }
+
+    private static float sampleWarningShake(MoodWarningMode mode, float time, float phase, float strength) {
+        if (strength <= 0f) {
+            return 0f;
+        }
+        // 随机模式恢复旧版高斯分布，每个渲染帧重新取样。连续模式保留原有单调帧时间波形。
+        float offset = mode == MoodWarningMode.RANDOM
+                ? (float) (WARNING_RANDOM.nextGaussian() * strength)
+                : motionWave(time, phase) * strength;
+        float maxShake = GameConstants.MOOD_BREAKDOWN_SHAKE_MAX_OFFSET;
+        return MathHelper.clamp(offset, -maxShake, maxShake);
     }
 
     private static float motionWave(float time, float phase) {

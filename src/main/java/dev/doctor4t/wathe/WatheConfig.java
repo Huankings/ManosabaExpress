@@ -14,6 +14,10 @@ public class WatheConfig extends MidnightConfig {
     @Hidden
     @Entry
     public static StaminaHudMode staminaHudMode = StaminaHudMode.FRAMED;
+    @Client
+    @Hidden
+    @Entry
+    public static MoodWarningMode moodWarningMode = MoodWarningMode.CONTINUOUS;
 
     public static StaminaHudMode getStaminaHudMode() {
         return staminaHudMode == null ? StaminaHudMode.FRAMED : staminaHudMode;
@@ -21,8 +25,43 @@ public class WatheConfig extends MidnightConfig {
 
     public static void setStaminaHudMode(StaminaHudMode mode) {
         staminaHudMode = mode;
+        saveHudOptions();
+    }
+
+    public static MoodWarningMode getMoodWarningMode() {
+        return moodWarningMode == null ? MoodWarningMode.CONTINUOUS : moodWarningMode;
+    }
+
+    public static void setMoodWarningMode(MoodWarningMode mode) {
+        // 辅助功能和管理员同步共用同一份本机偏好。重复下发同一个值时无需再次写盘。
+        if (moodWarningMode != mode) {
+            moodWarningMode = mode;
+            saveHudOptions();
+        }
+    }
+
+    private static void saveHudOptions() {
         // 使用 MidnightConfig 的写盘实现。WatheConfig.writeChanges 还会重设视距，只供原配置界面使用。
         new MidnightConfig() {}.writeChanges(Wathe.MOD_ID);
+    }
+
+    public enum MoodWarningMode {
+        CONTINUOUS("continuous"),
+        RANDOM("random");
+
+        private final String id;
+
+        MoodWarningMode(String id) {
+            this.id = id;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String translationKey() {
+            return "wathe.mood_warning." + id;
+        }
     }
 
     public enum StaminaHudMode {

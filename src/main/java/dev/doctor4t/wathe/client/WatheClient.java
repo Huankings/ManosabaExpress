@@ -433,6 +433,9 @@ public class WatheClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(AnnounceWelcomePayload.ID, new AnnounceWelcomePayload.Receiver());
         ClientPlayNetworking.registerGlobalReceiver(AnnounceEndingPayload.ID, new AnnounceEndingPayload.Receiver());
         ClientPlayNetworking.registerGlobalReceiver(TaskCompletePayload.ID, new TaskCompletePayload.Receiver());
+        // Fabric 在客户端线程回调。服务端指令更新的是与辅助功能按钮相同的本机偏好。
+        ClientPlayNetworking.registerGlobalReceiver(MoodWarningModePayload.ID,
+                (payload, context) -> WatheConfig.setMoodWarningMode(payload.mode()));
         ClientPlayNetworking.registerGlobalReceiver(TaskPointSyncPayload.ID, new TaskPointSyncPayload.Receiver());
         /*
          * 背包分页页码只在当前连接/当前对局内有意义。
@@ -599,6 +602,18 @@ public class WatheClient implements ClientModInitializer {
 
     public static boolean isPlayerAliveAndInSurvival() {
         return GameFunctions.isPlayerAliveAndSurvival(MinecraftClient.getInstance().player);
+    }
+
+    public static boolean canUsePrivilegedDebugTools() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        // 与 Wathe 管理指令使用相同的 OP 等级。客户端读取服务器同步的权限，创造和旁观本身不授予权限。
+        return client != null && client.player != null && client.player.hasPermissionLevel(2);
+    }
+
+    public static void clearPrivilegedDebugTools(MinecraftClient client) {
+        // 离开连接或失去权限后清除开关，旧状态不能带进下一次登录或在重新获权时自动开启。
+        client.options.advancedItemTooltips = false;
+        client.getEntityRenderDispatcher().setRenderHitboxes(false);
     }
 
     public static boolean isPlayerSpectatingOrCreative() {

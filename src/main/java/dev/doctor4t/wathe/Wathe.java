@@ -104,6 +104,7 @@ public class Wathe implements ModInitializer {
             SetGradualResetCommand.register(dispatcher);
             SetDifferentialResetCommand.register(dispatcher);
             MoodEffectDeathCommand.register(dispatcher);
+            MoodWarningCommand.register(dispatcher);
             MoodStaminaPenaltyCommand.register(dispatcher);
             MoodTaskCommand.register(dispatcher);
             MoodTaskSettingsCommand.register(dispatcher);
@@ -160,6 +161,7 @@ public class Wathe implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(PoisonUtils.PoisonOverlayPayload.ID, PoisonUtils.PoisonOverlayPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(GunDropPayload.ID, GunDropPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(TaskCompletePayload.ID, TaskCompletePayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(MoodWarningModePayload.ID, MoodWarningModePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(AnnounceWelcomePayload.ID, AnnounceWelcomePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(AnnounceEndingPayload.ID, AnnounceEndingPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(TaskPointSyncPayload.ID, TaskPointSyncPayload.CODEC);

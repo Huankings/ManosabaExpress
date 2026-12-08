@@ -22,6 +22,12 @@ public abstract class MinecraftClientMixin {
     @Nullable
     public ClientPlayerEntity player;
 
+    @Inject(method = "disconnect(Lnet/minecraft/client/gui/screen/Screen;Z)V", at = @At("HEAD"))
+    private void wathe$clearDebugToolsOnDisconnect(Screen screen, boolean transferring, CallbackInfo ci) {
+        // 主动退出单人存档也会走这里，网络断开事件在这个流程中可能尚未派发。
+        WatheClient.clearPrivilegedDebugTools((MinecraftClient) (Object) this);
+    }
+
     @Inject(method = "handleInputEvents", at = @At("HEAD"))
     private void wathe$runInputTickHandlers(CallbackInfo ci) {
         ClientInputApi.runInputTickHandlers();

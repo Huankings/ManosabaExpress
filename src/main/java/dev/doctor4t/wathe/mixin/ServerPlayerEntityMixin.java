@@ -10,6 +10,7 @@ import dev.doctor4t.wathe.api.psycho.PsychoModeApi;
 import dev.doctor4t.wathe.api.combat.BatAttackApi;
 import dev.doctor4t.wathe.util.BatAttackCooldownPreserver;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.PlayerModelPart;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
@@ -24,12 +25,26 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.util.Arrays;
+
 @Mixin(ServerPlayerEntity.class)
 public class ServerPlayerEntityMixin implements BatAttackCooldownPreserver {
+    @Unique
+    private static final int wathe$ALL_MODEL_PARTS = Arrays.stream(PlayerModelPart.values())
+            .mapToInt(PlayerModelPart::getBitFlag)
+            .reduce(0, (mask, part) -> mask | part);
+
     @Unique
     private int wathe$preserveBatSwingCooldownUntilAge = -1;
     @Unique
     private @Nullable Hand wathe$preserveBatSwingCooldownHand;
+
+    @ModifyExpressionValue(method = "setClientOptions", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/network/packet/c2s/common/SyncedClientOptions;playerModelParts()I"))
+    private int wathe$syncAllModelParts(int clientMask) {
+        // 登录和后续客户端设置包都经过这里。服务端只强制皮肤位掩码，主手继续按玩家选择同步。
+        return wathe$ALL_MODEL_PARTS;
+    }
 
     @WrapOperation(method = "trySleep", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/network/ServerPlayerEntity;sendMessage(Lnet/minecraft/text/Text;Z)V"))
     public void wathe$disableSleepMessage(ServerPlayerEntity instance, Text message, boolean overlay, Operation<Void> original) {
