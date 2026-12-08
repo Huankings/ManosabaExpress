@@ -1,5 +1,6 @@
 package dev.doctor4t.wathe.api.client.mood;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.mood.PlayerMoodTypeApi;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -9,7 +10,10 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.client.texture.Sprite;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.MathHelper;
 
 /**
  * 心情 HUD 每一帧渲染时提供给扩展模组的只读上下文。
@@ -58,12 +62,50 @@ public record MoodHudContext(
     }
 
     /**
-     * 当前心情条应该绘制的像素宽度。
-     *
-     * <p>Wathe 原版用矩阵缩放 1px 色块。这里改成提供实际宽度，
-     * 方便扩展职业绘制多色/流动渐变条，同时视觉结果与原缩放宽度保持一致。
+     * 旧版自绘回调使用的整数宽度。连续条尾可改用浮点宽度或样式构建器的颜色接口。
      */
     public int moodBarWidth() {
-        return Math.max(0, Math.round(Math.max(1.0F, this.moodTextWidth - 8.0F) * this.moodRender));
+        return Math.round(moodBarWidthExact());
+    }
+
+    public float moodBarWidthExact() {
+        return Math.max(0f, moodBarFullWidth() * this.moodRender);
+    }
+
+    public float moodBarFullWidth() {
+        return Math.max(1f, this.moodTextWidth - 8f);
+    }
+
+    /**
+     * 在心情图标原点绘制 GUI 图集里的一张独立帧。动画使用图集拆帧后，
+     * 帧与底图可在一次 HUD 批处理内绘制，透明过渡也无需切换全局着色颜色。
+     */
+    public void drawIconSprite(Identifier spriteId, float alpha) {
+        if (alpha <= 0f) {
+            return;
+        }
+        Sprite sprite = this.drawContext.guiAtlasManager.getSprite(spriteId);
+        this.drawContext.drawSprite(5, 6, 0, 14, 17, sprite, 1f, 1f, 1f, MathHelper.clamp(alpha, 0f, 1f));
+    }
+
+    /**
+     * 在心情图标原点绘制纵向帧表的一帧。传入完整纹理路径，由调用方控制帧索引和透明度，
+     * 使一次性动画和对帧混合的叠层能使用渲染时钟。
+     */
+    public void drawIconFrame(Identifier texture, int frame, int frameCount, float alpha) {
+        if (frame < 0 || frame >= frameCount || alpha <= 0f) {
+            return;
+        }
+        // 沿用原先仇杀客的像素裁剪入口。源矩形与目标矩形都是 14×17，纵向帧宽高由原版 API 计算。
+        float[] shaderColor = RenderSystem.getShaderColor().clone();
+        RenderSystem.enableBlend();
+        try {
+            this.drawContext.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2],
+                    shaderColor[3] * MathHelper.clamp(alpha, 0f, 1f));
+            this.drawContext.drawTexture(texture, 5, 6, 0f, frame * 17f, 14, 17, 14, frameCount * 17);
+        } finally {
+            this.drawContext.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3]);
+            RenderSystem.disableBlend();
+        }
     }
 }

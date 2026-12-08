@@ -55,7 +55,7 @@
 - `src/main/java/dev/doctor4t/wathe/client/gui/CrosshairRenderer.java`：Wathe 局内准心图标、武器锁定和小进度图标渲染。
 - `src/main/java/dev/doctor4t/wathe/client/gui/RoleNameRenderer.java`：准心玩家名 / 同伙提示 / 额外 HUD。
 - `src/main/java/dev/doctor4t/wathe/client/gui/BlackoutOverlayRenderer.java`：Wathe 本体停电黑幕 HUD，使用服务端同步的 `WorldBlackoutComponent`，不要再让扩展监听音效计时黑幕。
-- `src/main/java/dev/doctor4t/wathe/client/gui/MoodRenderer.java`、`TimeRenderer.java`：心情和时间 HUD。
+- `src/main/java/dev/doctor4t/wathe/client/gui/MoodRenderer.java`、`TimeRenderer.java`：心情和时间 HUD。心情条动效、取帧和联调入口见 [心情 HUD](#心情-hud)。
 - `src/main/java/dev/doctor4t/wathe/api/client/hud/*`：通用屏幕 HUD 叠加 API，扩展职业右下角状态、全屏遮罩和狙击镜优先看这里。
 - `src/main/java/dev/doctor4t/wathe/api/client/tooltip/ItemTooltipApi.java`：物品多行描述、当前实际冷却读秒和动态附加文本公开 API。
 - `src/main/java/dev/doctor4t/wathe/api/client/fog/FogOverrideApi.java`：客户端最终雾效 provider API，兼容原版地图雾与 Iris 标准 fog uniform。
@@ -533,26 +533,29 @@ Wathe 的地图雾和扩展职业临时雾效统一走：
 
 ## 本能、HUD、手持物隐藏
 
-本能透视：
+### 本能透视
 
 - 是否能开本能：`InstinctApi.registerAvailability(...)`
 - 某目标颜色 / 隐藏：`InstinctApi.registerHighlight(...)`
 - 返回 `PASS` 继续，`ENABLE` / `DISABLE` 或 `color(...)` / `hide()` 结束。
 - 全局压制本能的效果应使用更高 priority 返回 `DISABLE`。
 
-心情 HUD：
+### 心情 HUD
 
-- 职业固定样式：`MoodHudApi.registerRoleStyle(role, style)`
-- 临时覆盖：`MoodHudApi.registerMoodProvider(...)`
-- 疯魔样式：`MoodHudApi.registerPsychoStyle(...)`
+- [README 的心情 HUD](README.md#心情-hud) 记录默认配色、贴图尺寸和扩展接入。定位时从 `InGameHudMixin#renderMainHud` 跟到 [`MoodRenderer#renderHud`](src/main/java/dev/doctor4t/wathe/client/gui/MoodRenderer.java)，回合和玩家状态清理从 `WatheClient` 注册的 `MoodRenderer.register()` 跟踪。
+- 固定样式用 `MoodHudApi.registerRoleStyle`，短期覆盖用 `registerMoodProvider`，疯魔用 `registerPsychoStyle`。扩展通过 `MoodHudContext` 读取当帧显示值和有效类型。下箭头由显示值下穿阈值触发，上箭头由 `TaskCompletePayload.Receiver` 触发，完成包紧随长帧恢复时仍应播放。
+- 条尾跳格先查 [`MoodHudStyle`](src/main/java/dev/doctor4t/wathe/api/client/mood/MoodHudStyle.java) 和 [`MoodHudBar`](src/main/java/dev/doctor4t/wathe/api/client/mood/MoodHudBar.java)。用 `barColor`、`hsvMoodBar`、`barGradient` 或 `moodBarWidthExact()` 保留浮点条宽。旧整数回调保留给已有调用。假心情收尾使用 Wathe 的 `moodAlpha()`，避免把 `hasMoodTasks()` 当作淡出条件。
+- 动画竖条或拉伸优先核对 `assets/minecraft/atlases/gui.json` 的 `unstitch` 源帧范围和运行时 sprite ID，再查 `MoodHudContext.drawIconSprite`。职业动画统一使用拆好的 GUI 精灵，避免回退到 `drawIconFrame` 的独立纹理裁剪路径。
+- 疯魔优先查 `MoodRenderer#renderPsycho`。每两 tick 一组残影、十二 tick 衰减，亮眼位移相对对应面具层。改动后检查满护盾、受击和初始零护盾，同时核对默认与自定义眼睛层。
+- 联调先核对运行实例的 JAR 哈希，将 Wathe 与 NoellesRoles 同步到同一批次。测试在整合包存档副本用实际 HUD 截帧，覆盖星界使者普通与能力星芒、仇杀客七帧转职、真心情升降和假心情淡出。单独绘制帧表和只核对帧号都不足以排除拉伸。
 
-时间 HUD：
+### 时间 HUD
 
 - 顶部时间替换 / 隐藏：`TimeHudApi.registerProvider(...)`
 - 固定色特殊倒计时用 `TimeDisplay.showFixedColor(...)`
 - 普通动态倒计时用 `showCountdown(...)` 或 `showDynamic(...)`
 
-通用屏幕 HUD：
+### 通用屏幕 HUD
 
 - 普通右下角职业状态用 `HudOverlayApi.registerAliveRole(...)`，它会同时判断本地玩家职业和 Wathe 的 `GameFunctions.isPlayerAliveAndSurvival(...)` 存活定义。
 - 非职业专属但仍只应给活人看的 HUD，例如被控制、被绑架、开局安全、停电提示、狙击镜遮罩，用 `HudOverlayApi.register(...)`，并在 provider 内显式检查 `context.aliveAndSurvival()`。
@@ -561,7 +564,7 @@ Wathe 的地图雾和扩展职业临时雾效统一走：
 - 扩展侧按职业和词条拆文件，聚合类只负责调用各 `register()`；不要把所有职业 HUD 塞进一个大类。
 - 普通 HUD 不要再新增 `InGameHud` / `RoleNameRenderer` mixin；如果 API 已覆盖旧 mixin，要同步删除源码文件和 mixin json 条目。
 
-物品 Tooltip：
+### 物品 Tooltip
 
 - 扩展物品的标准描述与冷却读秒使用 `ItemTooltipApi.registerItem(...)` / `registerItems(...)`，不要再注册自己的全局 `ItemTooltipCallback`。
 - `.tooltip` 翻译允许使用 `\n` 分行；灰色描述、红色冷却文字和紧凑时间格式由 Wathe 统一处理。
@@ -569,14 +572,14 @@ Wathe 的地图雾和扩展职业临时雾效统一走：
 - 真正的动态额外说明使用 `ItemTooltipApi.registerAppender(...)`；只有不走原版物品冷却管理器的业务冷却才读取扩展同步组件。
 - tooltip 是客户端显示，不得作为服务端购买、攻击或能力合法性判断依据。修改 API 后按 Wathe、Harpy、NoellesRoles 顺序传递 jar 并编译。
 
-准心图标 HUD：
+### 准心图标 HUD
 
 - 替换屏幕中心 3x3 准心或准心下方 10x7 小图标时用 `CrosshairHudApi.registerProvider(...)`，不要再 mixin `CrosshairRenderer`。
 - 只在默认准心后额外补进度条时用 `CrosshairHudApi.registerOverlay(...)`，例如时停者怀表冷却/蓄力条。
 - Provider 返回 `PASS` 表示继续交给后续 provider 或 Wathe 默认准心；返回 `HANDLED` 表示本帧已处理完，包含狙击枪开镜这种“故意隐藏默认准心”的情况。
 - 扩展侧按职业或词条拆文件，聚合类只调用各 `register()`；准心只是客户端提示，服务端仍必须重新校验职业、存活、冷却、距离和目标合法性。
 
-手持物隐藏：
+### 手持物隐藏
 
 - 某职业某物品隐藏：`HeldItemInvisibilityApi.registerHiddenItem(role, item)`
 - 多物品：`registerHiddenItems(...)`。需要跨职业主动隐藏及原版 Actionbar 提示时，使用 `registerHiddenItem(item)`。

@@ -9,6 +9,9 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.function.DoubleToIntFunction;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 /**
  * 一个职业的普通心情 HUD 样式。
@@ -26,6 +29,7 @@ public final class MoodHudStyle {
     private final SpriteProvider arrowDownProvider;
     private final IconRenderer iconRenderer;
     private final OverlayProvider overlayProvider;
+    private final IconRenderer overlayRenderer;
     private final BarRenderer barRenderer;
     private final BarVisibility barVisibility;
     private final boolean renderArrows;
@@ -37,6 +41,7 @@ public final class MoodHudStyle {
         this.arrowDownProvider = Objects.requireNonNull(builder.arrowDownProvider, "arrowDownProvider");
         this.iconRenderer = builder.iconRenderer;
         this.overlayProvider = Objects.requireNonNull(builder.overlayProvider, "overlayProvider");
+        this.overlayRenderer = builder.overlayRenderer;
         this.barRenderer = builder.barRenderer;
         this.barVisibility = Objects.requireNonNull(builder.barVisibility, "barVisibility");
         this.renderArrows = builder.renderArrows;
@@ -71,6 +76,10 @@ public final class MoodHudStyle {
         return this.iconRenderer;
     }
 
+    public @Nullable IconRenderer overlayRenderer() {
+        return this.overlayRenderer;
+    }
+
     public @Nullable BarRenderer barRenderer() {
         return this.barRenderer;
     }
@@ -85,22 +94,6 @@ public final class MoodHudStyle {
 
     public boolean renderWarningText() {
         return this.renderWarningText;
-    }
-
-    private static int withHudAlpha(int rgbOrArgb, float alpha) {
-        /*
-         * 这里故意兼容两种颜色输入：
-         * 1. Wathe 本体和多数扩展使用 0xRRGGBB；
-         * 2. 有些扩展会直接传 java.awt.Color#getRGB()，它返回的是 0xAARRGGBB，
-         *    默认 alpha 高字节就是 0xFF。
-         *
-         * 心情条是否淡出应该完全由 MoodRenderer 计算出来的 HUD alpha 决定。
-         * 如果保留输入颜色自带的 alpha，再用 bitwise OR 叠加 HUD alpha，
-         * 那么 0xFFxxxxxx 会把淡出中的 0 alpha 重新顶回不透明，导致假心情条任务完成后留在屏幕上。
-         */
-        int rgb = rgbOrArgb & 0x00FFFFFF;
-        int alphaByte = MathHelper.floor(MathHelper.clamp(alpha, 0.0F, 1.0F) * 255.0F);
-        return rgb | (alphaByte << 24);
     }
 
     @FunctionalInterface
@@ -134,6 +127,7 @@ public final class MoodHudStyle {
         private SpriteProvider arrowDownProvider = context -> DEFAULT_ARROW_DOWN;
         private IconRenderer iconRenderer = null;
         private OverlayProvider overlayProvider = context -> List.of();
+        private IconRenderer overlayRenderer = null;
         private BarRenderer barRenderer = null;
         private BarVisibility barVisibility = context -> context.moodAlpha() > 0.0F;
         private boolean renderArrows = false;
@@ -167,32 +161,42 @@ public final class MoodHudStyle {
             return this;
         }
 
+        /** 按帧自绘叠层，坐标原点和绘制顺序与 overlays 一致。 */
+        public Builder overlay(IconRenderer overlayRenderer) {
+            this.overlayRenderer = overlayRenderer;
+            return this;
+        }
+
         public Builder icon(IconRenderer iconRenderer) {
             this.iconRenderer = iconRenderer;
             return this;
         }
 
         public Builder barColor(int rgb) {
-            this.barRenderer = (context, width, alpha) -> {
-                if (width <= 0 || alpha <= 0.0F) {
-                    return;
-                }
-                context.drawContext().fill(0, 0, width, 1, withHudAlpha(rgb, alpha));
+            return barColor(context -> rgb);
+        }
+
+        /** 每帧只由职业决定 RGB，精确宽度与淡入淡出统一交给 Wathe。 */
+        public Builder barColor(ToIntFunction<MoodHudContext> color) {
+            this.barRenderer = (context, legacyWidth, alpha) -> {
+                int rgb = color.applyAsInt(context);
+                MoodHudBar.draw(context.drawContext(), context.moodBarWidthExact(), context.moodBarFullWidth(),
+                        rgb, rgb, alpha);
             };
             return this;
         }
 
         public Builder hsvMoodBar() {
-            this.barRenderer = (context, width, alpha) -> {
-                if (width <= 0 || alpha <= 0.0F) {
-                    return;
-                }
-                int colour = MathHelper.hsvToRgb(context.moodRender() / 3.0F, 1.0F, 1.0F);
-                context.drawContext().fill(0, 0, width, 1, withHudAlpha(colour, alpha));
-            };
+            return barColor(context -> MathHelper.hsvToRgb(context.moodRender() / 3.0F, 1f, 1f));
+        }
+
+        /** 每帧获取一次颜色函数，按可见进度内的 0~1 位置取样。 */
+        public Builder barGradient(Function<MoodHudContext, DoubleToIntFunction> colors) {
+            this.barRenderer = (context, legacyWidth, alpha) -> MoodHudBar.drawGradient(context, alpha, colors.apply(context));
             return this;
         }
 
+        /** 兼容沿用整数宽度的自绘条。新样式优先使用 barColor 或 barGradient。 */
         public Builder bar(BarRenderer barRenderer) {
             this.barRenderer = barRenderer;
             return this;

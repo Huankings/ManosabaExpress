@@ -6,7 +6,6 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
@@ -25,8 +24,15 @@ public final class PsychoMoodHudStyle {
     public static final Identifier DEFAULT_BODY = Wathe.id("hud/mood_psycho");
     public static final Identifier DEFAULT_HIT_BODY = Wathe.id("hud/mood_psycho_hit");
     public static final Identifier DEFAULT_EYES = Wathe.id("hud/mood_psycho_eyes");
-    public static final int DEFAULT_TEXT_COLOUR = MathHelper.hsvToRgb(0F, 1.0F, 0.5F);
-    public static final int DEFAULT_TIMER_BAR_COLOUR = DEFAULT_TEXT_COLOUR;
+    public static final int DEFAULT_TEXT_COLOUR = 0xF3AAD0;
+    public static final int DEFAULT_TIMER_BAR_COLOUR = 0xF263AA;
+
+    // 渲染器用同一个默认实例识别 Wathe 的双色计时条。扩展传入的计时条颜色仍按其 provider 绘制。
+    private static final PsychoMoodHudStyle DEFAULT_STYLE = new PsychoMoodHudStyle(
+            (context, psycho) -> DEFAULT_BODY,
+            (context, psycho) -> DEFAULT_HIT_BODY,
+            (context, psycho) -> DEFAULT_EYES
+    );
 
     private final SpriteProvider bodyProvider;
     private final SpriteProvider hitBodyProvider;
@@ -63,11 +69,7 @@ public final class PsychoMoodHudStyle {
     }
 
     public static PsychoMoodHudStyle defaults() {
-        return new PsychoMoodHudStyle(
-                (context, psycho) -> DEFAULT_BODY,
-                (context, psycho) -> DEFAULT_HIT_BODY,
-                (context, psycho) -> DEFAULT_EYES
-        );
+        return DEFAULT_STYLE;
     }
 
     public @Nullable Identifier body(MoodHudContext context, PlayerPsychoComponent psycho) {

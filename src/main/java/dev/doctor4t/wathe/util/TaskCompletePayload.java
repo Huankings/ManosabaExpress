@@ -23,7 +23,8 @@ public record TaskCompletePayload() implements CustomPayload {
     public static class Receiver implements ClientPlayNetworking.PlayPayloadHandler<TaskCompletePayload> {
         @Override
         public void receive(@NotNull TaskCompletePayload payload, ClientPlayNetworking.@NotNull Context context) {
-            MoodRenderer.arrowProgress = 1f;
+            // 任务完成提示沿用此包，客户端自行播放上箭头的时间线。
+            MoodRenderer.onTaskCompleted(context.player());
         }
     }
 }

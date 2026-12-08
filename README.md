@@ -53,7 +53,7 @@ Wathe 是一个基于 **Minecraft 1.21.1 + Fabric** 的列车狼人杀 / 社交�
 | `src/main/java/dev/doctor4t/wathe/api/round` | 服务端结算阵营迁移，普通阵营个人胜负与栏目一致 |
 | `src/main/java/dev/doctor4t/wathe/api/movement` | 玩家移动速度公开 API：叠加、倍率、覆盖和优先级修正 |
 | `src/main/java/dev/doctor4t/wathe/api/client/inventory` | 背包按钮公开 API：扩展按钮注册、三类背包 screen type、动态分组、分页和头像辅助 |
-| `src/main/java/dev/doctor4t/wathe/api/client/mood` | 低心情幻觉手持物公开 API：指定/随机物品、手臂姿势与优先级覆盖 |
+| [`src/main/java/dev/doctor4t/wathe/api/client/mood`](src/main/java/dev/doctor4t/wathe/api/client/mood) | [心情 HUD](#心情-hud) 样式及逐帧绘制接口，另含低心情幻觉手持物与手臂姿势 API |
 | `src/main/java/dev/doctor4t/wathe/api/client/hud` | 通用屏幕 HUD 叠加 API：右下角职业状态、全屏遮罩、狙击镜等自由绘制入口 |
 | `src/main/java/dev/doctor4t/wathe/api/client/tooltip` | 物品多行描述、准确冷却读秒和动态附加文本 API |
 | `src/main/java/dev/doctor4t/wathe/api/psycho` | 疯魔 profile、专属冷却图标元数据，以及统一枚举/清理已注册疯魔图标冷却的公开 API |
@@ -656,6 +656,23 @@ ShopApi.registerRoleShop(MY_ROLE, player -> List.of(
 
 - 开关模式：按一下打开，再按一下关闭；
 - 长按模式：按住才生效。
+
+### 心情 HUD
+
+[InGameHudMixin](src/main/java/dev/doctor4t/wathe/mixin/client/ui/InGameHudMixin.java) 在 `renderMainHud` 末尾调用 [MoodRenderer](src/main/java/dev/doctor4t/wathe/client/gui/MoodRenderer.java)。渲染器读取同步的心情、任务和疯魔组件，用单调帧间时间处理心情涨跌、任务行位移、条宽与透明度。入局、切世界、死亡和停局时清理或对齐显示状态。心情值的扣减和任务奖励由服务端机制处理。
+
+| 要定位的表现 | 当前实现 |
+| --- | --- |
+| 真心情和假心情 | 默认真心情在 **55%** 和 **20%** 切换表情，条色在薄荷青、香槟金和冷紫三档之间过渡。默认假心情使用酒红到玫瑰粉，末个任务结束时回伸并淡出。有效类型通过 `MoodHudContext.effectiveMoodType()` 读取。 |
+| 上下箭头和崩溃警告 | 选用箭头的样式在显示心情下穿阈值时播放下箭头。[TaskCompletePayload](src/main/java/dev/doctor4t/wathe/util/TaskCompletePayload.java) 收包触发上箭头，两者按约 **700 毫秒**的位移和透明度曲线播放。真心情的崩溃警告沿用对局的心情死亡开关。 |
+| 疯魔面具、眼睛和倒计时 | `MoodRenderer#renderPsycho` 在有护盾时用 `body`，零护盾时用 `hitBody`，`eyes` 是单独图层。每两 tick 生成一组残影，出生后的十二 tick 内用小数年龄计算位移和淡出。护盾损失放大面具位移，眼睛在对应面具层上叠加自身偏移。倒计时按组件读数绘制，并平滑消化加时或同步修正。 |
+| 默认贴图与配色 | [HUD 精灵目录](src/main/resources/assets/wathe/textures/gui/sprites/hud) 中的七张 `mood_*.png` 为 **14×17**，两张 `arrow_*.png` 为 **10×13**。普通条色在 `MoodRenderer`，默认疯魔文字和倒计时端点色另见 [PsychoMoodHudStyle](src/main/java/dev/doctor4t/wathe/api/client/mood/PsychoMoodHudStyle.java)。 |
+
+扩展在客户端用 [MoodHudApi](src/main/java/dev/doctor4t/wathe/api/client/mood/MoodHudApi.java) 注册样式。临时 `registerMoodProvider(...)` 按优先级先于 `registerRoleStyle(...)`，疯魔样式另走 `registerPsychoStyle(...)`。扩展对局可注册可见模式。普通职业通过 [MoodHudStyle](src/main/java/dev/doctor4t/wathe/api/client/mood/MoodHudStyle.java) 的 `barColor(int)`、`barColor(context -> rgb)`、`hsvMoodBar()` 或 `barGradient(...)` 选色，由 [MoodHudBar](src/main/java/dev/doctor4t/wathe/api/client/mood/MoodHudBar.java) 绘制浮点宽度和柔化条尾。自绘可读 `moodBarWidthExact()`，旧 `bar(...)` 回调仍传整数宽度。条的收尾依赖 `moodAlpha()`，用任务是否仍活跃直接控制可见性会截断淡出。
+
+普通静态叠层用 `overlays(...)`。带时间线的叠层用 `overlay(...)`，在共享图标位姿下调用 [MoodHudContext](src/main/java/dev/doctor4t/wathe/api/client/mood/MoodHudContext.java) 的 `drawIconSprite(spriteId, alpha)`。纵向帧表通过资源包的 `assets/minecraft/atlases/gui.json` 和 `unstitch` 在加载时拆成独立帧，职业负责选帧和透明度。NoellesRoles 的星界使者和仇杀客已使用该路径。
+
+排查动画拉伸时比对实际实例中 Wathe 与扩展 JAR 的哈希、资源包及 GUI 缩放，在存档副本的**正常职业 HUD**分别截图，检查帧的几何与透明叠加。独立绘制的帧格在旧路径上也曾通过，不能覆盖整合包内的正常 HUD。旧包关闭 ImmediatelyFast HUD 批处理后仍可复现拉伸。更新拆帧接口时将 Wathe 与 NoellesRoles 的编译产物成对验证。
 
 ### 物品 Tooltip API
 

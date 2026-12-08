@@ -27,6 +27,7 @@ import dev.doctor4t.wathe.cca.TrainWorldComponent;
 import dev.doctor4t.wathe.client.gui.RoundTextRenderer;
 import dev.doctor4t.wathe.client.appearance.DebugDisguiseClientHandler;
 import dev.doctor4t.wathe.client.gui.BlackoutOverlayRenderer;
+import dev.doctor4t.wathe.client.gui.MoodRenderer;
 import dev.doctor4t.wathe.client.gui.StaminaHud;
 import dev.doctor4t.wathe.client.gui.StoreRenderer;
 import dev.doctor4t.wathe.client.gui.TimeRenderer;
@@ -135,6 +136,7 @@ public class WatheClient implements ClientModInitializer {
         DebugDisguiseClientHandler.register();
         BlackoutOverlayRenderer.register();
         StaminaHud.register();
+        MoodRenderer.register();
 
         // Initialize ScreenParticle
         // 初始化屏幕粒子

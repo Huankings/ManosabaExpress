@@ -1,32 +1,38 @@
 package dev.doctor4t.wathe.client.gui;
 
 import dev.doctor4t.wathe.Wathe;
+import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.client.mood.MoodHudApi;
+import dev.doctor4t.wathe.api.client.mood.MoodHudBar;
 import dev.doctor4t.wathe.api.client.mood.MoodHudContext;
 import dev.doctor4t.wathe.api.client.mood.MoodHudStyle;
 import dev.doctor4t.wathe.api.client.mood.PsychoMoodHudStyle;
 import dev.doctor4t.wathe.api.mood.PlayerMoodTypeApi;
-import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.task.MoodTaskApi;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
-import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.game.GameConstants;
+import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.client.texture.Sprite;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.Util;
+import net.minecraft.util.math.ColorHelper;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.World;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -42,184 +48,234 @@ public class MoodRenderer {
     public static final Identifier MOOD_PSYCHO_HIT = Wathe.id("hud/mood_psycho_hit");
     public static final Identifier MOOD_PSYCHO_EYES = Wathe.id("hud/mood_psycho_eyes");
 
-    private static final Map<Identifier, TaskRenderer> renderers = new HashMap<>();
+    private static final long MAX_FRAME_GAP_NS = 500_000_000L;
+    private static final float ARROW_DURATION = 0.70f;
+    private static final float MOOD_RESPONSE = 0.085f;
+    private static final float ALPHA_RESPONSE = 0.15f;
+    private static final float ROW_RESPONSE = 0.13f;
+    private static final float WIDTH_RESPONSE = 0.16f;
+    private static final float MIN_TEXT_ALPHA = 0.075f;
+    private static final float DEFAULT_TEXT_WIDTH = 100f;
+    private static final float PALETTE_BLEND_RANGE = 0.12f;
+    private static final int PSYCHO_MOTION_PERIOD = 64;
+    private static final int PSYCHO_TRAIL_INTERVAL = 2;
+    private static final int PSYCHO_TRAIL_LIFETIME = 12;
+    private static final float PSYCHO_EYE_SPREAD = 0.8f;
+
+    private static final int HAPPY_LEFT = 0xFFA8F0D7;
+    private static final int HAPPY_RIGHT = 0xFF6DB9CB;
+    private static final int MID_LEFT = 0xFFF0D294;
+    private static final int MID_RIGHT = 0xFFB597E4;
+    private static final int LOW_LEFT = 0xFFAC95E7;
+    private static final int LOW_RIGHT = 0xFF64528E;
+    private static final int FAKE_LEFT = 0xFF97395A;
+    private static final int FAKE_RIGHT = 0xFFEA83A9;
+    private static final int PSYCHO_LEFT = 0xFF7D49D4;
+
+    private static final Map<Identifier, TaskRenderer> renderers = new LinkedHashMap<>();
+    // 旧客户端渲染字段继续保留，扩展的正式接入仍从 MoodHudContext 读取同一帧的数据。
     public static final Random random = new Random();
-    public static float arrowProgress = 1f;
+    public static float arrowProgress = 0f;
     public static float moodRender = 0f;
     public static float moodOffset = 0f;
-    public static float moodTextWidth = 0f;
+    public static float moodTextWidth = DEFAULT_TEXT_WIDTH;
     public static float moodAlpha = 0f;
-    /**
-     * 下面这几个渲染期静态字段专门用于兼容旧扩展模组：
-     * 1. 让 renderHud 仍然可以调用旧签名的 renderCivilian(textRenderer, context, oldMood)；
-     * 2. 同时又不丢掉新的警告阈值、抖动和警告文字逻辑。
-     *
-     * <p>starryexpress 会在 renderHud 里精确寻找一次对旧 renderCivilian 签名的调用并注入。
-     * 因此这里把新增的 warningProgress / shake 状态先缓存成静态字段，再由旧签名方法读取。
-     */
-    private static float currentWarningProgress = 0f;
-    private static float currentShakeX = 0f;
-    private static float currentShakeY = 0f;
-    private static MoodHudContext currentMoodHudContext = null;
+
+    private static PlayerEntity hudPlayer;
+    private static World hudWorld;
+    private static Role.MoodType previousMoodType;
+    private static long lastFrameNanos;
+    private static long lastCompletionNanos;
+    private static float motionTime;
+    private static float arrowElapsed;
+    private static boolean queuedMoodDrop;
+    private static MoodHudContext currentMoodHudContext;
+
+    private static boolean psychoVisible;
+    private static double lastPsychoGameTick;
+    private static int lastPsychoMaxTicks;
+    private static float lastPsychoRawRatio;
+    private static float psychoTimerCorrection;
+    private static float psychoTime;
 
     private static final MoodHudStyle DEFAULT_REAL_STYLE = MoodHudStyle
             .builder(MoodRenderer::getDefaultRealMoodSprite)
             .arrows()
-            .hsvMoodBar()
+            .bar((context, width, alpha) -> drawDefaultBar(context, alpha,
+                    realMoodColor(context.moodRender(), LOW_LEFT, MID_LEFT, HAPPY_LEFT),
+                    realMoodColor(context.moodRender(), LOW_RIGHT, MID_RIGHT, HAPPY_RIGHT)))
             .build();
     private static final MoodHudStyle DEFAULT_FAKE_STYLE = MoodHudStyle
             .builder(MOOD_KILLER)
-            .barColor(MathHelper.hsvToRgb(0F, 1.0F, 0.6F))
+            .bar((context, width, alpha) -> drawDefaultBar(context, alpha, FAKE_LEFT, FAKE_RIGHT))
             .build();
 
     @Environment(EnvType.CLIENT)
+    public static void register() {
+        // 切世界、死亡和停局时 HUD 可能不会再进渲染回调。用客户端 tick 清理上一局的任务行和箭头，
+        // 防止重新进场时用旧心情与新组件比较。正常渲染和动画计时仍全部留在帧回调。
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (hudPlayer != null && (client.player != hudPlayer || client.world != hudWorld
+                    || !canShowHud(hudPlayer, GameWorldComponent.KEY.get(hudWorld)))) {
+                reset();
+            }
+        });
+    }
+
+    @Environment(EnvType.CLIENT)
+    public static void onTaskCompleted(PlayerEntity player) {
+        // 只有已有的任务完成包会触发上箭头。同步调心情或清除任务只更新显示值和任务行。
+        usePlayer(player);
+        lastCompletionNanos = Util.getMeasuringTimeNano();
+        startArrow(true);
+    }
+
+    private static void usePlayer(PlayerEntity player) {
+        if (hudPlayer != player || hudWorld != player.getWorld()) {
+            reset();
+            hudPlayer = player;
+            hudWorld = player.getWorld();
+        }
+    }
+
+    private static boolean canShowHud(PlayerEntity player, GameWorldComponent gameWorld) {
+        return gameWorld.isRunning() && GameFunctions.isPlayerAliveAndSurvival(player)
+                && MoodHudApi.shouldRenderInGameMode(gameWorld.getGameMode());
+    }
+
+    private static void reset() {
+        hudPlayer = null;
+        hudWorld = null;
+        previousMoodType = null;
+        lastFrameNanos = 0L;
+        lastCompletionNanos = 0L;
+        motionTime = 0f;
+        currentMoodHudContext = null;
+        renderers.clear();
+        moodRender = 0f;
+        moodOffset = 0f;
+        moodTextWidth = DEFAULT_TEXT_WIDTH;
+        moodAlpha = 0f;
+        clearArrow();
+        psychoVisible = false;
+    }
+
+    @Environment(EnvType.CLIENT)
     public static void renderHud(@NotNull PlayerEntity player, TextRenderer textRenderer, DrawContext context, RenderTickCounter tickCounter) {
-        GameWorldComponent gameWorldComponent = GameWorldComponent.KEY.get(player.getWorld());
-        if (!gameWorldComponent.isRunning() || !WatheClient.isPlayerAliveAndInSurvival() || !MoodHudApi.shouldRenderInGameMode(gameWorldComponent.getGameMode())) {
+        GameWorldComponent gameWorld = GameWorldComponent.KEY.get(player.getWorld());
+        if (!canShowHud(player, gameWorld)) {
+            reset();
             return;
+        }
+
+        usePlayer(player);
+        long now = Util.getMeasuringTimeNano();
+        long frameNanos = now - lastFrameNanos;
+        boolean firstFrame = lastFrameNanos == 0L;
+        boolean frameGap = !firstFrame && frameNanos > MAX_FRAME_GAP_NS;
+        lastFrameNanos = now;
+        // tickDelta 是当前 tick 内的位置，用它重复 lerp 会让 144 FPS 比 30 FPS 动得更快。
+        // 用单调时间求帧间秒数，暂停时冻结动效，长时间隐藏后重新取样以免补播旧动画。
+        float seconds = firstFrame || frameGap || MinecraftClient.getInstance().isPaused()
+                ? 0f : frameNanos / 1_000_000_000f;
+        motionTime = (motionTime + seconds) % 64f;
+        if (frameGap) {
+            // 只清除中断前的动画。恢复画面前刚收到的任务完成包仍然需要播放。
+            boolean freshCompletion = arrowProgress > 0f && lastCompletionNanos >= now - frameNanos
+                    && now - lastCompletionNanos < ARROW_DURATION * 1_000_000_000L;
+            if (!freshCompletion) {
+                clearArrow();
+            }
+        } else {
+            advanceArrow(seconds);
         }
 
         PlayerMoodComponent component = PlayerMoodComponent.KEY.get(player);
         PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(player);
-        Role role = gameWorldComponent.getRole(player);
-        Role.MoodType effectiveMoodType = PlayerMoodTypeApi.resolveMoodType(player, role, component);
-        boolean isFakeMood = effectiveMoodType == Role.MoodType.FAKE;
-        boolean isRealMood = effectiveMoodType == Role.MoodType.REAL;
-        float warningProgress = getMoodWarningProgress(component, gameWorldComponent, effectiveMoodType);
-        float[] warningShake = getWarningShake(player, warningProgress);
-        currentWarningProgress = warningProgress;
-        currentShakeX = warningShake[0];
-        currentShakeY = warningShake[1];
-
+        Role role = gameWorld.getRole(player);
+        Role.MoodType moodType = PlayerMoodTypeApi.resolveMoodType(player, role, component);
+        float targetMood = MathHelper.clamp(component.getMood(), 0f, 1f);
+        if (firstFrame || frameGap || previousMoodType != moodType || psychoVisible) {
+            // 入局、补同步或有效心情类型切换时对齐当前值。只有正常展示过程中的下穿才算掉档。
+            moodRender = targetMood;
+        }
+        previousMoodType = moodType;
         float oldMood = moodRender;
-        moodRender = MathHelper.lerp(tickCounter.getTickDelta(true) / 8, moodRender, component.getMood());
-        moodAlpha = MathHelper.lerp(
-                tickCounter.getTickDelta(true) / 16,
-                moodAlpha,
-                (renderers.isEmpty() && warningProgress <= 0f) ? 0f : 1f
-        );
+        moodRender = follow(moodRender, targetMood, seconds, MOOD_RESPONSE);
 
-        /*
-         * 从这里开始，本帧的 HUD 状态已经全部算好。
-         * 新 API 只把这些状态作为只读上下文交给扩展职业，由 Wathe 继续统一处理位置、
-         * 透明度、警告抖动和箭头动画，避免扩展再 shadow 私有字段或复制整段渲染逻辑。
-         */
-        currentMoodHudContext = new MoodHudContext(
-                player,
-                textRenderer,
-                context,
-                tickCounter,
-                gameWorldComponent,
-                component,
-                role,
-                oldMood,
-                moodRender,
-                moodAlpha,
-                moodOffset,
-                moodTextWidth,
-                currentWarningProgress,
-                currentShakeX,
-                currentShakeY
-        );
+        float warning = getMoodWarningProgress(component, gameWorld, moodType);
+        float shakeStrength = warning * GameConstants.MOOD_BREAKDOWN_SHAKE_STDDEV;
+        float maxShake = GameConstants.MOOD_BREAKDOWN_SHAKE_MAX_OFFSET;
+        float shakeX = MathHelper.clamp(motionWave(motionTime, 0.35f) * shakeStrength, -maxShake, maxShake);
+        float shakeY = MathHelper.clamp(motionWave(motionTime, 1.85f) * shakeStrength, -maxShake, maxShake);
 
+        updateTasks(component, textRenderer, seconds, moodType == Role.MoodType.FAKE);
+        moodAlpha = follow(moodAlpha, renderers.isEmpty() && warning <= 0f ? 0f : 1f, seconds, ALPHA_RESPONSE);
+
+        // 普通、疯魔和扩展回调都读同一帧。保留原有整数条宽、矩阵原点、样式优先级和可见性语义。
+        currentMoodHudContext = new MoodHudContext(player, textRenderer, context, tickCounter, gameWorld, component,
+                role, oldMood, moodRender, moodAlpha, moodOffset, moodTextWidth, warning, shakeX, shakeY);
         if (psycho.getPsychoTicks() > 0) {
-            renderPsycho(player, textRenderer, context, psycho, tickCounter, currentMoodHudContext);
+            renderPsycho(psycho, currentMoodHudContext, seconds, !psychoVisible || frameGap);
+            psychoVisible = true;
+            clearArrow();
             return;
         }
+        psychoVisible = false;
 
-        for (Identifier taskId : component.getActiveMoodTaskIds()) {
-            if (!renderers.containsKey(taskId)) {
-                for (TaskRenderer renderer : renderers.values()) {
-                    renderer.index++;
-                }
-                renderers.put(taskId, new TaskRenderer());
+        for (TaskRenderer task : renderers.values()) {
+            if (task.alpha >= MIN_TEXT_ALPHA) {
+                context.getMatrices().push();
+                context.getMatrices().translate(shakeX, shakeY + 10 * task.offset, 0);
+                context.drawTextWithShadow(textRenderer, task.text, 22, 6, withAlpha(0xFFFFFF, task.alpha));
+                context.getMatrices().pop();
             }
-        }
-
-        ArrayList<Identifier> toRemove = new ArrayList<>();
-        for (Map.Entry<Identifier, TaskRenderer> entry : new ArrayList<>(renderers.entrySet())) {
-            Identifier taskId = entry.getKey();
-            TaskRenderer task = entry.getValue();
-            if (task != null) {
-                task.present = false;
-                if (task.tick(taskId, component.getMoodTask(taskId), tickCounter.getTickDelta(true), isFakeMood)) {
-                    toRemove.add(taskId);
-                }
-            }
-        }
-
-        for (Identifier taskId : toRemove) {
-            renderers.remove(taskId);
-        }
-
-        if (!toRemove.isEmpty()) {
-            ArrayList<TaskRenderer> renderersList = new ArrayList<>(renderers.values());
-            renderersList.sort((a, b) -> Float.compare(a.offset, b.offset));
-            for (int i = 0; i < renderersList.size(); i++) {
-                renderersList.get(i).index = i;
-            }
-        }
-
-        TaskRenderer maxRenderer = null;
-        for (TaskRenderer renderer : renderers.values()) {
-            if (maxRenderer == null || renderer.offset > maxRenderer.offset) {
-                maxRenderer = renderer;
-            }
-        }
-
-        if (maxRenderer != null) {
-            moodOffset = MathHelper.lerp(tickCounter.getTickDelta(true) / 8, moodOffset, maxRenderer.offset);
-            moodTextWidth = MathHelper.lerp(tickCounter.getTickDelta(true) / 32, moodTextWidth, textRenderer.getWidth(maxRenderer.text));
-        } else {
-            moodOffset = MathHelper.lerp(tickCounter.getTickDelta(true) / 8, moodOffset, 0f);
-            moodTextWidth = MathHelper.lerp(tickCounter.getTickDelta(true) / 32, moodTextWidth, 100f);
-        }
-
-        currentMoodHudContext = new MoodHudContext(
-                player,
-                textRenderer,
-                context,
-                tickCounter,
-                gameWorldComponent,
-                component,
-                role,
-                oldMood,
-                moodRender,
-                moodAlpha,
-                moodOffset,
-                moodTextWidth,
-                currentWarningProgress,
-                currentShakeX,
-                currentShakeY
-        );
-
-        for (TaskRenderer renderer : renderers.values()) {
-            context.getMatrices().push();
-            context.getMatrices().translate(currentShakeX, currentShakeY, 0);
-            context.getMatrices().translate(0, 10 * renderer.offset, 0);
-            context.drawTextWithShadow(
-                    textRenderer,
-                    renderer.text,
-                    22,
-                    6,
-                    MathHelper.packRgb(1f, 1f, 1f) | ((int) (renderer.alpha * 255) << 24)
-            );
-            context.getMatrices().pop();
         }
 
         if (role != null) {
-            MoodHudStyle customStyle = MoodHudApi.resolveMoodStyle(currentMoodHudContext);
-            if (customStyle != null) {
-                renderMoodStyle(currentMoodHudContext, customStyle);
-            } else if (isFakeMood) {
+            MoodHudStyle style = MoodHudApi.resolveMoodStyle(currentMoodHudContext);
+            if (style != null) {
+                renderMoodStyle(currentMoodHudContext, style);
+            } else if (moodType == Role.MoodType.FAKE) {
                 renderKiller(textRenderer, context);
-            } else if (isRealMood) {
-                // 这里继续保留旧签名调用，专门兼容 starryexpress 对 renderHud 的精确注入。
+            } else if (moodType == Role.MoodType.REAL) {
                 renderCivilian(textRenderer, context, oldMood);
             }
         }
+    }
 
-        arrowProgress = MathHelper.lerp(tickCounter.getTickDelta(true) / 24, arrowProgress, 0f);
+    private static void updateTasks(PlayerMoodComponent component, TextRenderer textRenderer, float seconds, boolean fake) {
+        for (Identifier taskId : component.getActiveMoodTaskIds()) {
+            if (!renderers.containsKey(taskId)) {
+                renderers.values().forEach(task -> task.index++);
+                renderers.put(taskId, new TaskRenderer());
+            }
+        }
+        boolean removed = renderers.entrySet().removeIf(entry ->
+                entry.getValue().update(entry.getKey(), component.getMoodTask(entry.getKey()) != null, seconds, fake));
+        if (removed) {
+            // 退出中的行留在布局里直到淡出结束，之后再压紧其余任务的目标位置。
+            List<TaskRenderer> rows = renderers.values().stream().sorted(Comparator.comparingInt(task -> task.index)).toList();
+            for (int i = 0; i < rows.size(); i++) {
+                rows.get(i).index = i;
+            }
+        }
+        TaskRenderer lastRow = null;
+        for (TaskRenderer row : renderers.values()) {
+            if (lastRow == null || row.offset > lastRow.offset) {
+                lastRow = row;
+            }
+        }
+        moodOffset = follow(moodOffset, lastRow == null ? 0f : lastRow.offset, seconds, ROW_RESPONSE);
+        // 最后一条任务退出后条宽回到默认长度，同时由独立的 alpha 收尾。假心情不会因任务集合变空而突然截断。
+        moodTextWidth = follow(moodTextWidth, lastRow == null ? DEFAULT_TEXT_WIDTH : textRenderer.getWidth(lastRow.text),
+                seconds, WIDTH_RESPONSE);
+    }
+
+    private static float follow(float current, float target, float seconds, float response) {
+        // 指数缓动只依赖总耗时。组件在相邻 tick 连续变化时也能追随，且到达极小误差后完全收敛。
+        float next = target + (current - target) * (float) Math.exp(-seconds / response);
+        return Math.abs(next - target) <= 0.0001f ? target : next;
     }
 
     private static Identifier getDefaultRealMoodSprite(MoodHudContext context) {
@@ -232,380 +288,273 @@ public class MoodRenderer {
         return MOOD_HAPPY;
     }
 
-    /**
-     * 只有在以下条件同时满足时才会进入濒死警告：
-     * 1. 当前角色是真实心情角色；
-     * 2. 心情死亡机制指令处于开启状态；
-     * 3. 当前心情已经跌到警告阈值以内。
-     *
-     * @return 0~1 的警告强度，越接近 1 说明越接近精神崩溃。
-     */
-    private static float getMoodWarningProgress(
-            @NotNull PlayerMoodComponent component,
-            @NotNull GameWorldComponent gameWorldComponent,
-            @NotNull Role.MoodType effectiveMoodType
-    ) {
-        if (effectiveMoodType != Role.MoodType.REAL || !gameWorldComponent.isMoodEffectDeathEnabled()) {
+    private static int realMoodColor(float mood, int low, int mid, int high) {
+        // 三档各保留主色。靠近边界的窄区间连续混色，表情仍按原阈值切换。
+        float lowToMid = (mood - GameConstants.DEPRESSIVE_MOOD_THRESHOLD) / PALETTE_BLEND_RANGE + 0.5f;
+        float midToHigh = (mood - GameConstants.MID_MOOD_THRESHOLD) / PALETTE_BLEND_RANGE + 0.5f;
+        int base = ColorHelper.Argb.lerp(MathHelper.clamp(lowToMid, 0f, 1f), low, mid);
+        return ColorHelper.Argb.lerp(MathHelper.clamp(midToHigh, 0f, 1f), base, high);
+    }
+
+    private static void drawDefaultBar(MoodHudContext context, float alpha, int left, int right) {
+        MoodHudBar.draw(context.drawContext(), context.moodBarWidthExact(), context.moodBarFullWidth(), left, right, alpha);
+    }
+
+    private static float getMoodWarningProgress(PlayerMoodComponent component, GameWorldComponent gameWorld, Role.MoodType moodType) {
+        if (moodType != Role.MoodType.REAL || !gameWorld.isMoodEffectDeathEnabled()) {
             return 0f;
         }
-
-        float mood = component.getMood();
-        if (!GameConstants.shouldShowMoodBreakdownWarning(mood)) {
-            return 0f;
-        }
-
-        return MathHelper.clamp(
-                (GameConstants.MOOD_BREAKDOWN_WARNING_THRESHOLD - mood) / GameConstants.MOOD_BREAKDOWN_WARNING_THRESHOLD,
-                0f,
-                1f
-        );
+        float threshold = GameConstants.MOOD_BREAKDOWN_WARNING_THRESHOLD;
+        return MathHelper.clamp((threshold - component.getMood()) / threshold, 0f, 1f);
     }
 
-    /**
-     * 警告阶段所有与心情相关的 HUD 都会统一抖动。
-     *
-     * <p>这里改成按渲染帧重新采样高斯噪声，而不是按 {@code player.age} 锁在 20Hz：
-     * 这样抖动会更连续、更像 Spark 的濒临崩溃效果，而不是一帧一格地跳。</p>
-     */
-    private static float[] getWarningShake(@NotNull PlayerEntity player, float warningProgress) {
-        if (warningProgress <= 0f) {
-            return new float[]{0f, 0f};
-        }
-
-        // Spark 的手感关键点之一：每次渲染都重新采样，而不是跟着 tick 走。
-        // 这样同一个 tick 内也会有细微变化，画面不会显得卡顿。
-        random.setSeed(System.currentTimeMillis());
-
-        float shakeStrength = MathHelper.clamp(warningProgress, 0f, 1f) * GameConstants.MOOD_BREAKDOWN_SHAKE_STDDEV;
-        float shakeX = MathHelper.clamp(
-                (float) (random.nextGaussian() * shakeStrength),
-                -GameConstants.MOOD_BREAKDOWN_SHAKE_MAX_OFFSET,
-                GameConstants.MOOD_BREAKDOWN_SHAKE_MAX_OFFSET
-        );
-        float shakeY = MathHelper.clamp(
-                (float) (random.nextGaussian() * shakeStrength),
-                -GameConstants.MOOD_BREAKDOWN_SHAKE_MAX_OFFSET,
-                GameConstants.MOOD_BREAKDOWN_SHAKE_MAX_OFFSET
-        );
-        return new float[]{shakeX, shakeY};
+    private static float motionWave(float time, float phase) {
+        // 两个连续波形叠加成抖动。时间在 64 秒处循环，频率取整保证首尾位置一致。
+        double angle = time * (2 * Math.PI / 64);
+        return (float) (0.68 * Math.sin(angle * 1127 + phase) + 0.32 * Math.sin(angle * 1999 + 2 * phase));
     }
 
-    /**
-     * 保留旧版 renderCivilian 签名，给扩展模组提供稳定注入点。
-     * 新增的 warningProgress 等状态则通过当前帧缓存字段读取。
-     */
-    private static void renderCivilian(@NotNull TextRenderer textRenderer, @NotNull DrawContext context, float prevMood) {
-        if (currentMoodHudContext != null) {
-            renderMoodStyle(currentMoodHudContext, DEFAULT_REAL_STYLE);
-            return;
-        }
-
-        context.getMatrices().push();
-        context.getMatrices().translate(currentShakeX, currentShakeY, 0);
-        context.getMatrices().translate(0, 3 * moodOffset, 0);
-
-        Identifier mood = MOOD_HAPPY;
-        if (moodRender < GameConstants.DEPRESSIVE_MOOD_THRESHOLD) {
-            mood = MOOD_DEPRESSIVE;
-        } else if (moodRender < GameConstants.MID_MOOD_THRESHOLD) {
-            mood = MOOD_MID;
-        }
-
-        if (arrowProgress < 0.1f) {
-            if (prevMood >= GameConstants.DEPRESSIVE_MOOD_THRESHOLD && moodRender < GameConstants.DEPRESSIVE_MOOD_THRESHOLD) {
-                arrowProgress = -1f;
-            } else if (prevMood >= GameConstants.MID_MOOD_THRESHOLD && moodRender < GameConstants.MID_MOOD_THRESHOLD) {
-                arrowProgress = -1f;
-            }
-        }
-
-        context.drawGuiTexture(mood, 5, 6, 14, 17);
-        if (Math.abs(arrowProgress) > 0.01f) {
-            boolean up = arrowProgress > 0;
-            Identifier arrow = up ? ARROW_UP : ARROW_DOWN;
-            context.getMatrices().push();
-            if (!up) {
-                context.getMatrices().translate(0, 4, 0);
-            }
-            context.getMatrices().translate(0, arrowProgress * 4, 0);
-            context.drawSprite(7, 6, 0, 10, 13, context.guiAtlasManager.getSprite(arrow), 1f, 1f, 1f, (float) Math.sin(Math.abs(arrowProgress) * Math.PI));
-            context.getMatrices().pop();
-        }
-        context.getMatrices().pop();
-
-        context.getMatrices().push();
-        context.getMatrices().translate(currentShakeX, currentShakeY, 0);
-        context.getMatrices().translate(0, 10 * moodOffset, 0);
-        context.getMatrices().translate(26, 8 + textRenderer.fontHeight, 0);
-        context.getMatrices().scale(Math.max(1f, moodTextWidth - 8) * moodRender, 1, 1);
-        context.fill(0, 0, 1, 1, MathHelper.hsvToRgb(moodRender / 3.0F, 1.0F, 1.0F) | ((int) (moodAlpha * 255) << 24));
-        context.getMatrices().pop();
-
-        if (currentWarningProgress > 0f) {
-            int pulseColour = getWarningColour(currentWarningProgress);
-            /**
-             * 警告文字必须和心情条使用同一套位移基准：
-             * 1. 先吃到与心情 HUD 一致的抖动偏移；
-             * 2. 再吃到 moodOffset 带来的整体下移；
-             * 3. 最后在“心情条的下方”用局部坐标绘制。
-             *
-             * 这样无论任务栏把心情 HUD 顶到哪里，警告文字都会跟着走，
-             * 不会再固定停留在最初位置，也不会被上方任务文本覆盖。
-             */
-            int warningTextY = 12 + textRenderer.fontHeight;
-            context.getMatrices().push();
-            context.getMatrices().translate(currentShakeX, currentShakeY, 0);
-            context.getMatrices().translate(0, 10 * moodOffset, 0);
-            context.drawTextWithShadow(
-                    textRenderer,
-                    Text.translatable("hud.mood.breakdown_warning"),
-                    22,
-                    warningTextY,
-                    pulseColour | ((int) (moodAlpha * 255) << 24)
-            );
-            context.getMatrices().pop();
-        }
+    // 保留旧版渲染签名和调用位置，早期扩展的注入点与现有 MoodHudApi 都可沿用。
+    private static void renderCivilian(TextRenderer textRenderer, DrawContext context, float prevMood) {
+        renderMoodStyle(currentMoodHudContext, DEFAULT_REAL_STYLE);
     }
 
-    /**
-     * 警告文字颜色会随着接近崩溃逐渐从偏橙红过渡到深红，并带一点闪烁。
-     */
-    private static int getWarningColour(float warningProgress) {
-        float pulse = (float) (Math.sin(System.currentTimeMillis() / 90.0) * 0.5f + 0.5f);
-        float hue = MathHelper.lerp(warningProgress, 0.08f, 0.0f);
-        float saturation = MathHelper.lerp(warningProgress, 0.75f, 1.0f);
-        float brightness = MathHelper.lerp(warningProgress, 0.95f - pulse * 0.1f, 0.65f + pulse * 0.35f);
-        return MathHelper.hsvToRgb(hue, saturation, brightness);
+    private static void renderKiller(TextRenderer textRenderer, DrawContext context) {
+        renderMoodStyle(currentMoodHudContext, DEFAULT_FAKE_STYLE);
     }
 
-    private static void renderKiller(@NotNull TextRenderer textRenderer, @NotNull DrawContext context) {
-        if (currentMoodHudContext != null) {
-            renderMoodStyle(currentMoodHudContext, DEFAULT_FAKE_STYLE);
-            return;
-        }
-
+    private static void renderMoodStyle(MoodHudContext mood, MoodHudStyle style) {
+        DrawContext context = mood.drawContext();
+        TextRenderer textRenderer = mood.textRenderer();
         context.getMatrices().push();
-        context.getMatrices().translate(currentShakeX, currentShakeY, 0);
-        context.getMatrices().translate(0, 3 * moodOffset, 0);
-        context.drawGuiTexture(MOOD_KILLER, 5, 6, 14, 17);
-        context.getMatrices().pop();
-
-        context.getMatrices().push();
-        context.getMatrices().translate(currentShakeX, currentShakeY, 0);
-        context.getMatrices().translate(0, 10 * moodOffset, 0);
-        context.getMatrices().translate(26, 8 + textRenderer.fontHeight, 0);
-        context.getMatrices().scale((moodTextWidth - 8) * moodRender, 1, 1);
-        context.fill(0, 0, 1, 1, MathHelper.hsvToRgb(0F, 1.0F, 0.6F) | ((int) (moodAlpha * 255) << 24));
-        context.getMatrices().pop();
-    }
-
-    private static void renderMoodStyle(@NotNull MoodHudContext moodContext, @NotNull MoodHudStyle style) {
-        DrawContext context = moodContext.drawContext();
-        TextRenderer textRenderer = moodContext.textRenderer();
-
-        context.getMatrices().push();
-        context.getMatrices().translate(moodContext.shakeX(), moodContext.shakeY(), 0);
-        context.getMatrices().translate(0, 3 * moodContext.moodOffset(), 0);
-
-        /*
-         * REAL 心情的“跌破阈值向下箭头”仍由 Wathe 判断。
-         * 扩展职业只负责提供箭头 sprite，因此 Rememberer/Starstruck 这类自定义箭头不需要复制逻辑。
-         */
-        if (style.renderArrows() && arrowProgress < 0.1f) {
-            if (moodContext.previousMood() >= GameConstants.DEPRESSIVE_MOOD_THRESHOLD && moodContext.moodRender() < GameConstants.DEPRESSIVE_MOOD_THRESHOLD) {
-                arrowProgress = -1f;
-            } else if (moodContext.previousMood() >= GameConstants.MID_MOOD_THRESHOLD && moodContext.moodRender() < GameConstants.MID_MOOD_THRESHOLD) {
-                arrowProgress = -1f;
-            }
-        }
+        context.getMatrices().translate(mood.shakeX(), mood.shakeY() + 3 * mood.moodOffset(), 0);
 
         MoodHudStyle.IconRenderer iconRenderer = style.iconRenderer();
         if (iconRenderer != null) {
-            /*
-             * 少数职业需要“一次性、按事件起点播放”的图标动画。
-             * 这种动画不能交给 GUI sprite atlas 的全局循环计时器，所以开放自定义图标绘制器。
-             */
-            iconRenderer.render(moodContext);
+            iconRenderer.render(mood);
         } else {
-            Identifier mood = style.sprite(moodContext);
-            /*
-             * 这里使用 GUI sprite id，而不是直接纹理路径。
-             * 因此扩展模组只要提供 textures/gui/sprites/...png 和可选 .png.mcmeta，
-             * 动态帧动画就会由 Minecraft 的 sprite atlas 自动播放。
-             */
-            if (mood != null) {
-                context.drawGuiTexture(mood, 5, 6, 14, 17);
+            Identifier icon = style.sprite(mood);
+            if (icon != null) {
+                context.drawGuiTexture(icon, 5, 6, 14, 17);
             }
         }
-
         if (style.renderArrows()) {
-            renderMoodArrow(context, moodContext, style);
+            if (crossedDown(mood, GameConstants.MID_MOOD_THRESHOLD) || crossedDown(mood, GameConstants.DEPRESSIVE_MOOD_THRESHOLD)) {
+                // 同一帧跨两档只显示一次。如果完成任务的提示正在播，就让下降提示接在其后，避免互相截断。
+                if (arrowProgress > 0f) {
+                    queuedMoodDrop = true;
+                } else {
+                    startArrow(false);
+                }
+            }
+            renderMoodArrow(mood, style);
         }
-
-        List<Identifier> overlays = style.overlays(moodContext);
-        for (Identifier overlay : overlays) {
+        for (Identifier overlay : style.overlays(mood)) {
             if (overlay != null) {
                 context.drawGuiTexture(overlay, 5, 6, 14, 17);
             }
         }
+        MoodHudStyle.IconRenderer overlayRenderer = style.overlayRenderer();
+        if (overlayRenderer != null) {
+            overlayRenderer.render(mood);
+        }
         context.getMatrices().pop();
 
-        if (style.shouldRenderBar(moodContext)) {
-            MoodHudStyle.BarRenderer barRenderer = style.barRenderer();
-            if (barRenderer != null) {
-                context.getMatrices().push();
-                context.getMatrices().translate(moodContext.shakeX(), moodContext.shakeY(), 0);
-                context.getMatrices().translate(0, 10 * moodContext.moodOffset(), 0);
-                context.getMatrices().translate(26, 8 + textRenderer.fontHeight, 0);
-                barRenderer.render(moodContext, moodContext.moodBarWidth(), moodContext.moodAlpha());
-                context.getMatrices().pop();
-            }
-        }
-
-        if (moodContext.warningProgress() > 0f && style.renderWarningText()) {
-            renderWarningText(textRenderer, context, moodContext);
-        }
-    }
-
-    private static void renderMoodArrow(@NotNull DrawContext context, @NotNull MoodHudContext moodContext, @NotNull MoodHudStyle style) {
-        if (Math.abs(arrowProgress) <= 0.01f) {
-            return;
-        }
-
-        boolean up = arrowProgress > 0;
-        Identifier arrow = up ? style.arrowUp(moodContext) : style.arrowDown(moodContext);
-        if (arrow == null) {
-            return;
-        }
-
-        context.getMatrices().push();
-        if (!up) {
-            context.getMatrices().translate(0, 4, 0);
-        }
-        context.getMatrices().translate(0, arrowProgress * 4, 0);
-        context.drawSprite(7, 6, 0, 10, 13, context.guiAtlasManager.getSprite(arrow), 1f, 1f, 1f, (float) Math.sin(Math.abs(arrowProgress) * Math.PI));
-        context.getMatrices().pop();
-    }
-
-    private static void renderWarningText(@NotNull TextRenderer textRenderer, @NotNull DrawContext context, @NotNull MoodHudContext moodContext) {
-        int pulseColour = getWarningColour(moodContext.warningProgress());
-        int warningTextY = 12 + textRenderer.fontHeight;
-        context.getMatrices().push();
-        context.getMatrices().translate(moodContext.shakeX(), moodContext.shakeY(), 0);
-        context.getMatrices().translate(0, 10 * moodContext.moodOffset(), 0);
-        context.drawTextWithShadow(
-                textRenderer,
-                Text.translatable("hud.mood.breakdown_warning"),
-                22,
-                warningTextY,
-                pulseColour | ((int) (moodContext.moodAlpha() * 255) << 24)
-        );
-        context.getMatrices().pop();
-    }
-
-    private static void renderPsycho(@NotNull PlayerEntity player, @NotNull TextRenderer renderer, @NotNull DrawContext context, PlayerPsychoComponent component, @NotNull RenderTickCounter tickCounter, @NotNull MoodHudContext moodContext) {
-        random.setSeed(System.currentTimeMillis());
-        PsychoMoodHudStyle psychoStyle = MoodHudApi.resolvePsychoStyle(moodContext, component);
-        Text text = psychoStyle.text(moodContext, component);
-        int textColour = psychoStyle.textColour(moodContext, component);
-        int timerBarColour = psychoStyle.timerBarColour(moodContext, component);
-        int width = text == null ? 0 : renderer.getWidth(text);
-
-        if (text != null && width > 0) {
+        if (style.shouldRenderBar(mood)) {
             context.getMatrices().push();
-            context.getMatrices().translate(random.nextGaussian() / 3, random.nextGaussian() / 3, 0);
-            context.enableScissor(22, 6, 180, 23);
-            for (int i = -1; i <= 3; i++) {
-                float value = 1 - ((player.age + tickCounter.getTickDelta(true)) / 64) % 1;
-                context.getMatrices().push();
-                context.getMatrices().translate(value * (width + 4), 6, 0);
-                context.drawTextWithShadow(renderer, text, i * (width + 4), 0, withFixedAlpha(textColour, 1.0f));
-                context.getMatrices().pop();
-            }
-            context.disableScissor();
+            context.getMatrices().translate(26 + mood.shakeX(), 8 + textRenderer.fontHeight + mood.shakeY() + 10 * mood.moodOffset(), 0);
+            style.barRenderer().render(mood, mood.moodBarWidth(), mood.moodAlpha());
             context.getMatrices().pop();
         }
+        if (mood.warningProgress() > 0f && mood.moodAlpha() >= MIN_TEXT_ALPHA && style.renderWarningText()) {
+            renderWarningText(mood);
+        }
+    }
 
+    private static boolean crossedDown(MoodHudContext mood, float threshold) {
+        return mood.previousMood() >= threshold && mood.moodRender() < threshold;
+    }
+
+    private static void startArrow(boolean up) {
+        arrowElapsed = 0f;
+        arrowProgress = up ? 1f : -1f;
+    }
+
+    private static void clearArrow() {
+        arrowProgress = 0f;
+        arrowElapsed = 0f;
+        queuedMoodDrop = false;
+    }
+
+    private static void advanceArrow(float seconds) {
+        if (arrowProgress == 0f) {
+            return;
+        }
+        arrowElapsed += seconds;
+        if (arrowElapsed >= ARROW_DURATION) {
+            boolean playDrop = queuedMoodDrop;
+            clearArrow();
+            if (playDrop) {
+                startArrow(false);
+            }
+        } else {
+            arrowProgress = Math.copySign(1f - arrowElapsed / ARROW_DURATION, arrowProgress);
+        }
+    }
+
+    private static void renderMoodArrow(MoodHudContext mood, MoodHudStyle style) {
+        if (arrowProgress == 0f) {
+            return;
+        }
+        boolean up = arrowProgress > 0f;
+        Identifier sprite = up ? style.arrowUp(mood) : style.arrowDown(mood);
+        if (sprite == null) {
+            return;
+        }
+        float t = arrowElapsed / ARROW_DURATION;
+        float travel = 4f * (1f - (1f - t) * (1f - t));
+        DrawContext context = mood.drawContext();
         context.getMatrices().push();
-        context.getMatrices().translate(random.nextGaussian() / 3, random.nextGaussian() / 3, 0);
-        context.getMatrices().push();
-        context.getMatrices().translate(26, 8 + renderer.fontHeight, 0);
-        float duration = Math.max(1f, component.getPsychoTicks() - tickCounter.getTickDelta(true)) / component.getMaxPsychoTicks();
-        context.getMatrices().scale(150 * duration, 1, 1);
-        context.fill(0, 0, 1, 1, withFixedAlpha(timerBarColour, 0.9f));
+        context.getMatrices().translate(0, up ? 4f - travel : travel, 0);
+        context.drawSprite(7, 6, 0, 10, 13, context.guiAtlasManager.getSprite(sprite),
+                1f, 1f, 1f, MathHelper.sin(t * MathHelper.PI));
         context.getMatrices().pop();
+    }
+
+    private static void renderWarningText(MoodHudContext mood) {
+        float strength = mood.warningProgress();
+        float pulse = MathHelper.sin(motionTime * (float) (2 * Math.PI * 113 / 64)) * 0.5f + 0.5f;
+        float hue = MathHelper.lerp(strength, 0.08f, 0f);
+        float saturation = MathHelper.lerp(strength, 0.75f, 1f);
+        float brightness = MathHelper.lerp(strength, 0.95f - pulse * 0.1f, 0.65f + pulse * 0.35f);
+        DrawContext context = mood.drawContext();
+        context.getMatrices().push();
+        context.getMatrices().translate(mood.shakeX(), mood.shakeY() + 10 * mood.moodOffset(), 0);
+        context.drawTextWithShadow(mood.textRenderer(), Text.translatable("hud.mood.breakdown_warning"),
+                22, 12 + mood.textRenderer().fontHeight, withAlpha(MathHelper.hsvToRgb(hue, saturation, brightness), mood.moodAlpha()));
+        context.getMatrices().pop();
+    }
+
+    private static void renderPsycho(PlayerPsychoComponent component, MoodHudContext mood, float seconds, boolean entering) {
+        DrawContext context = mood.drawContext();
+        TextRenderer renderer = mood.textRenderer();
+        PsychoMoodHudStyle style = MoodHudApi.resolvePsychoStyle(mood, component);
+        // 跑马灯沿用原来 64 tick 一圈的节奏，疯魔图层另外使用带 tickDelta 的残影时间。
+        double gameTick = mood.player().age + (double) mood.tickCounter().getTickDelta(true);
+        if (entering) {
+            psychoTime = 0f;
+        } else {
+            psychoTime = (psychoTime + seconds) % PSYCHO_MOTION_PERIOD;
+        }
+        float shakeX = motionWave(psychoTime, 2f) / 3f;
+        float shakeY = motionWave(psychoTime, 3.5f) / 3f;
+
+        Text text = style.text(mood, component);
+        int width = text == null ? 0 : renderer.getWidth(text);
+        if (width > 0) {
+            int step = width + 4;
+            float shift = (float) (step * (1 - (gameTick / 64) % 1));
+            int color = withAlpha(style.textColour(mood, component), 1f);
+            context.enableScissor(22, 6, 180, 23);
+            context.getMatrices().push();
+            context.getMatrices().translate(shift + shakeX, 6 + shakeY, 0);
+            for (int x = 22 - step; x < 180; x += step) {
+                context.drawTextWithShadow(renderer, text, x, 0, color);
+            }
+            context.getMatrices().pop();
+            context.disableScissor();
+        }
+
+        float ratio = psychoTimerRatio(component, mood, gameTick, seconds, entering);
+        int right = style.timerBarColour(mood, component);
+        int left = style == PsychoMoodHudStyle.defaults() ? PSYCHO_LEFT : right;
+        context.getMatrices().push();
+        context.getMatrices().translate(26 + shakeX, 8 + renderer.fontHeight + shakeY, 0);
+        MoodHudBar.draw(context, 150f * ratio, 150f, left, right, 0.9f);
         context.getMatrices().pop();
 
-        context.getMatrices().push();
-        context.getMatrices().translate(random.nextGaussian() / 3, random.nextGaussian() / 3, 0);
-        for (int i = 1; i <= 12; i++) {
-            int tick = (player.age - i) * 40;
-            if ((player.age - i) % 2 != 0) {
+        // 完整与破损按当前护盾层数判定。扩展的 0 护盾模式从开启起即用破损图，眼睛仍是独立图层。
+        Identifier body = component.getArmour() > 0 ? style.body(mood, component) : style.hitBody(mood, component);
+        Identifier eyes = style.eyes(mood, component);
+        Sprite bodySprite = body == null ? null : context.guiAtlasManager.getSprite(body);
+        Sprite eyesSprite = eyes == null ? null : context.guiAtlasManager.getSprite(eyes);
+        float bodySpread = 0.2f + Math.max(0, component.getInitialArmour() - component.getArmour()) * 0.8f;
+        int newestTick = MathHelper.floor(gameTick / PSYCHO_TRAIL_INTERVAL) * PSYCHO_TRAIL_INTERVAL;
+
+        // 还原原先每两 tick 发出一组、十二 tick 后消失的分层。每组只在出生时确定方向，
+        // 后续用小数年龄连续外移和淡出，出生的第一 tick 渐显，避免原先奇偶帧直接换层。
+        for (int offset = PSYCHO_TRAIL_LIFETIME - PSYCHO_TRAIL_INTERVAL; offset >= 0; offset -= PSYCHO_TRAIL_INTERVAL) {
+            int birthTick = newestTick - offset;
+            float age = (float) (gameTick - birthTick);
+            float alpha = Math.min(age, 1f) * (1f - age / PSYCHO_TRAIL_LIFETIME);
+            if (alpha <= 0f) {
                 continue;
             }
-
-            random.setSeed(tick);
-            float alpha = (12 - i) / 12f;
-            context.getMatrices().push();
-            float moodScale = 0.2f + (component.getInitialArmour() - component.getArmour()) * 0.8f;
-            float eyeScale = 0.8f;
-            context.getMatrices().translate(
-                    (random.nextFloat() - random.nextFloat()) * moodScale * i,
-                    (random.nextFloat() - random.nextFloat()) * moodScale * i,
-                    -i * 3
-            );
-            /*
-             * 疯魔图标的“破损态”表示当前已经没有可用护盾，而不是“曾经被打掉过护盾”。
-             *
-             * 旧判断用 currentArmour == initialArmour 来决定完整图标；这会让 0 护盾 profile
-             * 例如 NoellesRoles 赏金猎人的悬赏模式，在初始 0 层时错误显示完整 mood_psycho。
-             * 现在统一按当前护盾是否仍大于 0 判定：有护盾显示完整身体，无护盾显示 hit/破损身体。
-             * 扩展通过 MoodHudApi.registerPsychoStyle 提供自己的完整/破损 sprite 时，也会自然沿用这套语义。
-             */
-            Identifier bodySprite = component.getArmour() > 0 ? psychoStyle.body(moodContext, component) : psychoStyle.hitBody(moodContext, component);
+            random.setSeed(birthTick * 40L);
+            float x = shakeX + trailOffset(age * bodySpread);
+            float y = shakeY + trailOffset(age * bodySpread);
+            float z = -age * 3f;
             if (bodySprite != null) {
-                context.drawSprite(5, 6, 0, 14, 17, context.guiAtlasManager.getSprite(bodySprite), 1f, 1f, 1f, alpha);
+                drawPsychoLayer(context, bodySprite, z, alpha, x, y);
             }
-            context.getMatrices().translate(
-                    (random.nextFloat() - random.nextFloat()) * eyeScale * i,
-                    (random.nextFloat() - random.nextFloat()) * eyeScale * i,
-                    1
-            );
-            Identifier eyesSprite = psychoStyle.eyes(moodContext, component);
             if (eyesSprite != null) {
-                context.drawSprite(5, 6, 0, 14, 17, context.guiAtlasManager.getSprite(eyesSprite), 1f, 1f, 1f, alpha);
+                // 眼睛在对应面具残影上叠加独立的小幅偏移。沿用旧版的三角分布，让亮层聚在脸部，
+                // 飞散较远的眼睛留给透明度更低的旧残影，保留原来的眼睛拖尾。
+                drawPsychoLayer(context, eyesSprite, z + 1f, alpha,
+                        x + trailOffset(age * PSYCHO_EYE_SPREAD), y + trailOffset(age * PSYCHO_EYE_SPREAD));
             }
-            context.getMatrices().pop();
         }
+    }
+
+    private static void drawPsychoLayer(DrawContext context, Sprite sprite, float z, float alpha, float x, float y) {
+        context.getMatrices().push();
+        context.getMatrices().translate(x, y, z);
+        context.drawSprite(5, 6, 0, 14, 17, sprite, 1f, 1f, 1f, alpha);
         context.getMatrices().pop();
     }
 
-    private static int withFixedAlpha(int rgbOrArgb, float alpha) {
-        /*
-         * 疯魔文本和倒计时条颜色也允许扩展传 0xRRGGBB 或 java.awt.Color#getRGB() 的 0xAARRGGBB。
-         * 这里统一丢弃输入 alpha，再写入本次 HUD 绘制需要的 alpha，避免颜色自带 0xFF 破坏淡入淡出。
-         */
-        int rgb = rgbOrArgb & 0x00FFFFFF;
-        int alphaByte = MathHelper.floor(MathHelper.clamp(alpha, 0.0F, 1.0F) * 255.0F);
-        return rgb | (alphaByte << 24);
+    private static float trailOffset(float spread) {
+        return (random.nextFloat() - random.nextFloat()) * spread;
+    }
+
+    private static float psychoTimerRatio(PlayerPsychoComponent component, MoodHudContext mood, double gameTick,
+                                         float seconds, boolean entering) {
+        int maxTicks = Math.max(1, component.getMaxPsychoTicks());
+        float raw = MathHelper.clamp((component.getPsychoTicks() - mood.tickCounter().getTickDelta(true)) / maxTicks, 0f, 1f);
+        if (entering) {
+            psychoTimerCorrection = 0f;
+        } else {
+            // 日常倒数直接使用已插值的 tick。只有加时、校正或上限变化造成的额外跳差需要逐帧消除，
+            // 避免普通倒计时持续落后于组件，服务端停用时也不会保留上一轮的显示进度。
+            float naturalStep = (float) Math.max(0, gameTick - lastPsychoGameTick) / lastPsychoMaxTicks;
+            float projected = Math.max(0f, lastPsychoRawRatio - naturalStep);
+            psychoTimerCorrection = follow(projected + psychoTimerCorrection - raw, 0f, seconds, MOOD_RESPONSE);
+        }
+        lastPsychoRawRatio = raw;
+        lastPsychoGameTick = gameTick;
+        lastPsychoMaxTicks = maxTicks;
+        return MathHelper.clamp(raw + psychoTimerCorrection, 0f, 1f);
+    }
+
+    private static int withAlpha(int rgbOrArgb, float alpha) {
+        // 扩展既能传 RGB，也能传 Color#getRGB()。这里统一使用动画的透明度。
+        return (rgbOrArgb & 0xFFFFFF) | (MathHelper.floor(MathHelper.clamp(alpha, 0f, 1f) * 255f) << 24);
     }
 
     private static class TaskRenderer {
-        public int index = 0;
-        public float offset = -1f;
-        public float alpha = 0.075f;
-        public boolean present = false;
-        public Text text = Text.empty();
+        private int index;
+        private float offset = -1f;
+        private float alpha = MIN_TEXT_ALPHA;
+        private Text text = Text.empty();
 
-        public boolean tick(@NotNull Identifier taskId, @Nullable PlayerMoodComponent.TrainTask present, float delta, boolean isFakeMood) {
-            if (present != null) {
-                this.text = Text.translatable("task." + (isFakeMood ? "fake" : "feel"))
+        private boolean update(Identifier taskId, boolean active, float seconds, boolean fake) {
+            if (active) {
+                text = Text.translatable("task." + (fake ? "fake" : "feel"))
                         .append(Text.translatable(MoodTaskApi.getTranslationKey(taskId)));
             }
-            this.present = present != null;
-            this.alpha = MathHelper.lerp(delta / 16, this.alpha, present != null ? 1f : 0f);
-            this.offset = MathHelper.lerp(delta / 32, this.offset, this.index);
-            return this.alpha < 0.075f || (((int) (this.alpha * 255.0f) << 24) & -67108864) == 0;
+            alpha = follow(alpha, active ? 1f : 0f, seconds, ALPHA_RESPONSE);
+            offset = follow(offset, index, seconds, ROW_RESPONSE);
+            return !active && alpha < MIN_TEXT_ALPHA;
         }
     }
 }
