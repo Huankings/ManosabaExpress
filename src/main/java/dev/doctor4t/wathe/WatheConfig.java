@@ -18,6 +18,10 @@ public class WatheConfig extends MidnightConfig {
     @Hidden
     @Entry
     public static MoodWarningMode moodWarningMode = MoodWarningMode.CONTINUOUS;
+    @Client
+    @Hidden
+    @Entry
+    public static PotionHudBackground potionHudBackground = PotionHudBackground.NORMAL;
 
     public static StaminaHudMode getStaminaHudMode() {
         return staminaHudMode == null ? StaminaHudMode.FRAMED : staminaHudMode;
@@ -40,9 +44,35 @@ public class WatheConfig extends MidnightConfig {
         }
     }
 
+    public static PotionHudBackground getPotionHudBackground() {
+        return potionHudBackground == null ? PotionHudBackground.NORMAL : potionHudBackground;
+    }
+
+    public static void setPotionHudBackground(PotionHudBackground mode) {
+        if (potionHudBackground != mode) {
+            potionHudBackground = mode;
+            saveHudOptions();
+        }
+    }
+
     private static void saveHudOptions() {
         // 使用 MidnightConfig 的写盘实现。WatheConfig.writeChanges 还会重设视距，只供原配置界面使用。
         new MidnightConfig() {}.writeChanges(Wathe.MOD_ID);
+    }
+
+    public enum PotionHudBackground {
+        NORMAL("normal"),
+        TRANSPARENT("transparent");
+
+        private final String id;
+
+        PotionHudBackground(String id) {
+            this.id = id;
+        }
+
+        public String translationKey() {
+            return "wathe.potion_hud_background." + id;
+        }
     }
 
     public enum MoodWarningMode {

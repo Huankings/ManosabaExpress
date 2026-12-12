@@ -36,6 +36,9 @@ public class WatheLangGen extends FabricLanguageProvider {
         builder.add("wathe.menu.performance", "Menu Effects");
         builder.add("wathe.menu.reload", "Reloading resources…");
         builder.add("wathe.menu.standard", "Standard");
+        builder.add("wathe.potion_hud_background", "Status Effect Background: %s");
+        builder.add("wathe.potion_hud_background.normal", "Normal");
+        builder.add("wathe.potion_hud_background.transparent", "Transparent");
         builder.add("wathe.stamina_hud", "Wathe Stamina: %s");
         builder.add("wathe.stamina_hud.off", "Off");
         builder.add("wathe.stamina_hud.borderless", "Borderless");

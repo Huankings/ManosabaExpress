@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.doctor4t.ratatouille.client.lib.render.helpers.Easing;
 import dev.doctor4t.wathe.Wathe;
+import dev.doctor4t.wathe.WatheConfig;
 import dev.doctor4t.wathe.api.client.hud.HudOverlayApi;
 import dev.doctor4t.wathe.api.client.hud.HudOverlayContext;
 import dev.doctor4t.wathe.api.client.hud.HudOverlayLayer;
@@ -23,7 +24,6 @@ import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
-import org.jetbrains.annotations.NotNull;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -39,11 +39,16 @@ import java.awt.*;
 public abstract class InGameHudMixin {
     @Shadow
     @Final
+    private static Identifier EFFECT_BACKGROUND_AMBIENT_TEXTURE;
+
+    @Unique
+    private static final Identifier WATHE_EFFECT_BACKGROUND = Wathe.id("hud/effect_background");
+    @Unique
+    private static final Identifier WATHE_EFFECT_BACKGROUND_AMBIENT = Wathe.id("hud/effect_background_ambient");
+
+    @Shadow
+    @Final
     private MinecraftClient client;
-    @Unique
-    private static final Identifier WATHE_HOTBAR_TEXTURE = Wathe.id("hud/hotbar");
-    @Unique
-    private static final Identifier WATHE_HOTBAR_SELECTION_TEXTURE = Wathe.id("hud/hotbar_selection");
 
     @Invoker("renderHotbar")
     protected abstract void wathe$invokeRenderHotbar(DrawContext context, RenderTickCounter tickCounter);
@@ -124,14 +129,16 @@ public abstract class InGameHudMixin {
         }
     }
 
-    @WrapOperation(method = "renderHotbar", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;drawGuiTexture(Lnet/minecraft/util/Identifier;IIII)V", ordinal = 0))
-    private void wathe$overrideHotbarTexture(DrawContext instance, Identifier texture, int x, int y, int width, int height, @NotNull Operation<Void> original) {
-        original.call(instance, WatheClient.isPlayerAliveAndInSurvival() ? WATHE_HOTBAR_TEXTURE : texture, x, y, width, height);
-    }
-
-    @WrapOperation(method = "renderHotbar", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;drawGuiTexture(Lnet/minecraft/util/Identifier;IIII)V", ordinal = 1))
-    private void wathe$overrideHotbarSelectionTexture(DrawContext instance, Identifier texture, int x, int y, int width, int height, @NotNull Operation<Void> original) {
-        original.call(instance, WatheClient.isPlayerAliveAndInSurvival() ? WATHE_HOTBAR_SELECTION_TEXTURE : texture, x, y, width, height);
+    @WrapOperation(method = "renderStatusEffectOverlay", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/DrawContext;drawGuiTexture(Lnet/minecraft/util/Identifier;IIII)V"))
+    private void wathe$drawPotionBackground(DrawContext context, Identifier texture, int x, int y,
+                                           int width, int height, Operation<Void> original) {
+        // 只接管右上角的底框绘制。效果图标、排序、剩余时间闪烁和背包内的效果列表沿用自身渲染。
+        if (WatheConfig.getPotionHudBackground() == WatheConfig.PotionHudBackground.NORMAL) {
+            Identifier background = EFFECT_BACKGROUND_AMBIENT_TEXTURE.equals(texture)
+                    ? WATHE_EFFECT_BACKGROUND_AMBIENT : WATHE_EFFECT_BACKGROUND;
+            original.call(context, background, x, y, width, height);
+        }
     }
 
     @WrapMethod(method = "renderMiscOverlays")

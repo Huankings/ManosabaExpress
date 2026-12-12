@@ -16,10 +16,14 @@ import net.minecraft.client.gui.screen.MessageScreen;
 import net.minecraft.client.gui.screen.OpenToLanScreen;
 import net.minecraft.client.gui.screen.ReconfiguringScreen;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.SleepingChatScreen;
 import net.minecraft.client.gui.screen.SplashOverlay;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.StatsScreen;
 import net.minecraft.client.gui.screen.advancement.AdvancementsScreen;
+import net.minecraft.client.gui.screen.ingame.AbstractCommandBlockScreen;
+import net.minecraft.client.gui.screen.ingame.BookEditScreen;
+import net.minecraft.client.gui.screen.ingame.BookScreen;
 import net.minecraft.client.gui.screen.multiplayer.AddServerScreen;
 import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 import net.minecraft.client.gui.screen.multiplayer.DirectConnectScreen;
@@ -795,7 +799,18 @@ public final class MenuTheme {
     }
 
     public static boolean renderButton(PressableWidget button, DrawContext context) {
-        if (page == null || MinecraftClient.getInstance().currentScreen != page.screen || !isTextButton(button)) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        Screen screen = client.currentScreen;
+        if (isInGameButton(screen, button)) {
+            // 游戏内按钮沿用原版布局、焦点与回调，只在原位置绘制菜单材质和状态。
+            float hover = button.active && button.isHovered() ? 1 : 0;
+            MenuCanvas.surface(context, button.getX(), button.getY(), button.getWidth(), button.getHeight(),
+                    button.active ? MenuCanvas.GLASS : MenuCanvas.DISABLED, hover, hue(9000), 1);
+            drawKeyboardFocus(context, button, 1);
+            button.drawMessage(context, client.textRenderer, button.active ? 0xFFF6EDF5 : 0xFFC0B8C1);
+            return true;
+        }
+        if (page == null || screen != page.screen || !isTextButton(button)) {
             return false;
         }
         float highlight = button.active ? highlight(button) : 0;
@@ -904,6 +919,16 @@ public final class MenuTheme {
         Class<?> type = button.getClass();
         return type == ButtonWidget.class || type == CyclingButtonWidget.class
                 || type.getName().equals("com.terraformersmc.modmenu.gui.widget.ModMenuButtonWidget");
+    }
+
+    private static boolean isInGameButton(Screen screen, PressableWidget button) {
+        Class<?> type = button.getClass();
+        if (screen instanceof AbstractCommandBlockScreen) {
+            // 命令方块和命令方块矿车的输出追踪与模式开关都使用原版循环按钮。
+            return type == ButtonWidget.class || type == CyclingButtonWidget.class;
+        }
+        return type == ButtonWidget.class && (screen instanceof BookScreen || screen instanceof BookEditScreen
+                || screen instanceof SleepingChatScreen && translationKey(button).equals("multiplayer.stopSleeping"));
     }
 
     public static void renderIconFrame(ClickableWidget button, DrawContext context) {

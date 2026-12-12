@@ -2,6 +2,7 @@ package dev.doctor4t.wathe.mixin.client.ui;
 
 import dev.doctor4t.wathe.WatheConfig;
 import dev.doctor4t.wathe.WatheConfig.MoodWarningMode;
+import dev.doctor4t.wathe.WatheConfig.PotionHudBackground;
 import dev.doctor4t.wathe.WatheConfig.StaminaHudMode;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.option.AccessibilityOptionsScreen;
@@ -46,6 +47,16 @@ public abstract class AccessibilityOptionsScreenMixin extends GameOptionsScreen 
                 .build(0, 0, this.body.getRowWidth(), 20, Text.empty(),
                         (button, mode) -> WatheConfig.setMoodWarningMode(mode));
         this.body.addWidgetEntry(this.wathe$moodWarningButton, null);
+
+        CyclingButtonWidget<PotionHudBackground> potionBackground = CyclingButtonWidget.<PotionHudBackground>builder(
+                        mode -> Text.translatable("wathe.potion_hud_background", Text.translatable(mode.translationKey())))
+                .values(PotionHudBackground.values())
+                .initially(WatheConfig.getPotionHudBackground())
+                .omitKeyText()
+                .narration(button -> Text.translatable("gui.narrate.button", button.getMessage()))
+                .build(0, 0, this.body.getRowWidth(), 20, Text.empty(),
+                        (button, mode) -> WatheConfig.setPotionHudBackground(mode));
+        this.body.addWidgetEntry(potionBackground, null);
     }
 
     @Override
