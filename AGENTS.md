@@ -79,7 +79,7 @@
 - 枪击 / 左轮反火 / 武器目标：`GunShotApi`、`GunShotContext`、`GunTargetContext`、`RevolverPenaltyContext`、`WeaponTargetingApi`
 - 匕首目标 / 服务端命中：`KnifeAttackApi`、`KnifeTargetContext`、`KnifeTargetResult`、`KnifeStabContext`、`KnifeStabResult`
 - 匕首冷却：`KnifeCooldownApi`、`KnifeCooldownContext`
-- 自定义球棒：`BatAttackApi`、`BatAttackApi.HitMode`、`BatAttackApi.HitContext`
+- 自定义球棒：`BatAttackApi`、`BatAttackApi.HitMode`、`BatAttackApi.HitContext`。非致死球棒用 `CUSTOM`，非存活创造调试用 `DEBUG_CUSTOM` 免蓄力执行同一服务端回调。优先保留原版旁观交互，不给正常存活玩家开放调试模式。两端共用目标校验与准心，扩展自行记录命中回放。修改后先构建 Wathe 并向四个依赖工程同步非 sources jar。
 - 手雷投掷模式 / 爆炸：`GrenadeApi`、`GrenadeExplosionContext`、`GrenadeExplosionResult`
 - 普通掉落物拾取：`ItemPickupApi`、`ItemPickupContext`、`ItemPickupResult`
 - 击杀 / 死亡阶段：`DeathApi`、`DeathContext`、`BodySpawnContext`
@@ -662,7 +662,7 @@ Wathe 的地图雾和扩展职业临时雾效统一走：
 ## 球棒、匕首攻击、手雷爆炸与掉落物拾取 API
 
 - 独立球棒通过 `BatAttackApi.registerBat(item, modeResolver, customHitHandler)` 在通用初始化注册。资格解析器两端调用，只读同步状态。按物品查询，`PASS` 回退原版球棒与已有疯魔 profile，`DISABLED` 吞掉攻击并隐藏球棒表现。
-- `LETHAL` 和 `CUSTOM` 都要求满蓄力。前者通过 Wathe 标准球棒死因、命中回放和死亡保护链，后者仅在服务端处理自定义效果。 `DEBUG_LETHAL` 供 Wathe 非存活调试玩家跳过蓄力，保留原版旁观优先。
+- `LETHAL` 和 `CUSTOM` 都要求满蓄力。前者通过 Wathe 标准球棒死因、命中回放和死亡保护链，后者仅在服务端处理自定义效果。`DEBUG_LETHAL`、`DEBUG_CUSTOM` 分别免蓄力执行致死和自定义回调，只给非存活且非旁观玩家使用。
 - 准心、持握姿势、隐藏目标攻击选择和右键蓄力保护统一查询 `BatAttackApi.isBatWeapon`，扩展使用已有接口，避免再次包装 `PlayerEntity#attack`。
 
 - 匕首客户端目标走 `KnifeAttackApi.registerTargetRule(...)`，按 `KnifeTargetContext.Purpose.VISIBLE / ATTACK` 区分准心与真实发包；不要再 mixin `KnifeItem#getKnifeTarget`。

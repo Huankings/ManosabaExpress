@@ -936,6 +936,7 @@ GameRecordManager.recordGlobalEvent(
 | `DISABLED` | 禁用当前持有者的攻击与球棒表现 |
 | `LETHAL` | 满蓄力发起标准球棒致死请求，提供 Wathe 命中回放和死因 |
 | `CUSTOM` | 满蓄力触发服务端回调，由扩展处理效果和专属回放 |
+| `DEBUG_CUSTOM` | 非存活且非原版旁观的调试者免蓄力执行自定义命中，准心始终就绪，不消耗蓄力。仍验证目标存活、可攻击权限、射程与遮挡，效果和回放由扩展处理 |
 | `DEBUG_LETHAL` | 非存活调试玩家使用标准球棒致死逻辑，跳过蓄力 |
 
 扩展球棒的命中目标由 Wathe 校验存活及可攻击权限，普通旁观继续使用原版旁观交互。自定义命中的玩家和物品快照从 `BatAttackApi.HitContext` 读取。疯魔临时发放、锁栏和回收继续由 `PsychoModeProfile` 负责，已有疯魔近战保持兼容。

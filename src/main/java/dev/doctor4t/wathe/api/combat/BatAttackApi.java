@@ -50,7 +50,7 @@ public final class BatAttackApi {
 
     /** 以原版蓄力进度展示球棒；明确获准的调试球棒始终显示就绪。 */
     public static float getAttackProgress(@NotNull PlayerEntity player, @NotNull ItemStack stack, float tickDelta) {
-        return resolveMode(BATS.get(stack.getItem()), player, stack) == HitMode.DEBUG_LETHAL
+        return resolveMode(BATS.get(stack.getItem()), player, stack).isDebug()
                 ? GameConstants.BAT_FULL_CHARGE : player.getAttackCooldownProgress(tickDelta);
     }
 
@@ -90,11 +90,11 @@ public final class BatAttackApi {
                 || !passesServerObstruction(attacker, playerTarget)) {
             return true;
         }
-        if (mode != HitMode.DEBUG_LETHAL && !isFullyCharged(attacker)) {
+        if (!mode.isDebug() && !isFullyCharged(attacker)) {
             return true;
         }
         if (attacker instanceof ServerPlayerEntity serverAttacker && playerTarget instanceof ServerPlayerEntity serverTarget) {
-            if (mode == HitMode.CUSTOM) {
+            if (mode == HitMode.CUSTOM || mode == HitMode.DEBUG_CUSTOM) {
                 // 自定义效果单独结算，跳过 Wathe 的致死请求以及致死命中回放。
                 registration.customHitHandler.onHit(new HitContext(serverAttacker, serverTarget, stack.copy()));
             } else {
@@ -103,7 +103,7 @@ public final class BatAttackApi {
             // 扩展命中从服务端向所有观察者播放标准球棒声音，两端不会各播放一遍。
             playHitSound(attacker, playerTarget, null, WatheSounds.ITEM_BAT_HIT);
         }
-        if (mode != HitMode.DEBUG_LETHAL) {
+        if (!mode.isDebug()) {
             // 直接调用 attack 的扩展也要消费本次蓄力，避免一次满蓄力连续命中。
             attacker.resetLastAttackedTicks();
         }
@@ -142,7 +142,7 @@ public final class BatAttackApi {
         }
         HitMode mode = registration.modeResolver.resolve(player, stack);
         if (mode != HitMode.PASS && (player.isSpectator()
-                || (mode == HitMode.DEBUG_LETHAL && !GameFunctions.isPlayerSpectatingOrCreative(player)))) {
+                || (mode.isDebug() && !GameFunctions.isPlayerSpectatingOrCreative(player)))) {
             return HitMode.DISABLED;
         }
         return mode;
@@ -178,7 +178,14 @@ public final class BatAttackApi {
         /** 满蓄力时执行服务端自定义效果。 */
         CUSTOM,
         /** 非存活且允许正常攻击的玩家用来调试标准球棒致死请求，跳过蓄力。 */
-        DEBUG_LETHAL
+        DEBUG_LETHAL,
+        /** 非存活调试玩家免蓄力执行自定义命中。仍校验旁观、目标、射程与遮挡，绝不转入标准致死分支。 */
+        DEBUG_CUSTOM;
+
+        // 服务端蓄力门槛、蓄力消耗和客户端准心必须共享同一组调试资格。
+        private boolean isDebug() {
+            return this == DEBUG_LETHAL || this == DEBUG_CUSTOM;
+        }
     }
 
     @FunctionalInterface
@@ -189,7 +196,7 @@ public final class BatAttackApi {
 
     @FunctionalInterface
     public interface CustomHitHandler {
-        /** 只在 CUSTOM 模式于服务端成功命中存活玩家时调用。 */
+        /** 只在 CUSTOM 或 DEBUG_CUSTOM 模式于服务端成功命中存活玩家时调用。 */
         void onHit(@NotNull HitContext context);
     }
 
