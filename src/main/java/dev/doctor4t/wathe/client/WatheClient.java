@@ -94,7 +94,12 @@ import org.lwjgl.glfw.GLFW;
 import java.util.*;
 
 public class WatheClient implements ClientModInitializer {
-    private static float soundLevel = 0f;
+    // START_WORLD_TICK 写入的淡入比例和 END_CLIENT_TICK 读到的 CCA 可能相差一帧，公告按实际已应用的值判断。
+    private static boolean roundFadeMuted;
+
+    public static boolean isRoundFadeMuted() {
+        return roundFadeMuted;
+    }
     public static HandParticleManager handParticleManager;
     public static Map<PlayerEntity, Vec3d> particleMap;
     private static boolean prevGameRunning;
@@ -376,14 +381,15 @@ public class WatheClient implements ClientModInitializer {
             }
             prevGameRunning = gameComponent.isRunning();
 
-            // Fade sound with game start / stop fade
+            // 黑幕包含额外的 FADE_PAUSE，fade 上限是 60 而渐变长度只有 40。旧 map 会外推到负增益，
+            // OpenAL 留下的非法参数错误可能使下一次申请声源失败，恰好漏掉最先播放的 riser。
+            // 只调整实际监听器，绝不回写选项。每帧直接读取用户音量，不沿用上一世界或前一帧的缓存。
             GameWorldComponent component = GameWorldComponent.KEY.get(clientWorld);
-            if (component.getFade() > 0) {
-                MinecraftClient.getInstance().getSoundManager().updateSoundVolume(SoundCategory.MASTER, MathHelper.map(component.getFade(), 0, GameConstants.FADE_TIME, soundLevel, 0));
-            } else {
-                MinecraftClient.getInstance().getSoundManager().updateSoundVolume(SoundCategory.MASTER, soundLevel);
-                soundLevel = MinecraftClient.getInstance().options.getSoundVolume(SoundCategory.MASTER);
-            }
+            float gain = 1 - MathHelper.clamp((float) component.getFade() / GameConstants.FADE_TIME, 0, 1);
+            roundFadeMuted = gain == 0;
+            MinecraftClient audioClient = MinecraftClient.getInstance();
+            audioClient.getSoundManager().updateSoundVolume(SoundCategory.MASTER,
+                    audioClient.options.getSoundVolume(SoundCategory.MASTER) * gain);
 
             ClientPlayerEntity player = MinecraftClient.getInstance().player;
             if (player != null) {
@@ -461,6 +467,8 @@ public class WatheClient implements ClientModInitializer {
             }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            roundFadeMuted = false;
+            RoundTextRenderer.clearWelcome();
             TaskPointClientState.clear();
             InventoryPageState.reset();
             if (moodComponent != null) {

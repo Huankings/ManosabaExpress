@@ -67,6 +67,8 @@ public class WatheComponents implements WorldComponentInitializer, EntityCompone
         registry.registerScoreboardComponent(ScoreboardRoleSelectorComponent.KEY, ScoreboardRoleSelectorComponent::new);
         registry.registerScoreboardComponent(MapVotingComponent.KEY, MapVotingComponent::new);
         registry.registerScoreboardComponent(GameRoundEndComponent.KEY, GameRoundEndComponent::new);
+        // 欢迎公告混色全服共用，计分板组件随存档保存，跨维度及后来加入的玩家也能同步。
+        registry.registerScoreboardComponent(WelcomeColorComponent.KEY, (scoreboard, server) -> new WelcomeColorComponent(scoreboard));
         /* 调试变形是跨地图、跨维度、跨玩家离线状态的全服规则，因此挂在全局 scoreboard。 */
         registry.registerScoreboardComponent(DebugDisguiseComponent.KEY, DebugDisguiseComponent::new);
     }

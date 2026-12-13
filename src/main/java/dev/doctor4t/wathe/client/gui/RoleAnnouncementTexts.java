@@ -2,6 +2,8 @@ package dev.doctor4t.wathe.client.gui;
 
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableTextContent;
+import net.minecraft.util.Language;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -46,6 +48,19 @@ public class RoleAnnouncementTexts {
 
         public Text getLoseText() {
             return this == KILLER ? CIVILIAN.winText : KILLER.winText;
+        }
+
+        /** 扩展常只登记复数目标。仅欢迎页按当前客户端语言回退，不改注册表、结算或发包内容。 */
+        public Text welcomeGoal(int count) {
+            Text goal = goalText.apply(count);
+            if (goal.getContent() instanceof TranslatableTextContent text
+                    && !Language.getInstance().hasTranslation(text.getKey())) {
+                String fallback = (count == 1 ? "announcement.goals." : "announcement.goal.") + name.toLowerCase();
+                if (Language.getInstance().hasTranslation(fallback)) {
+                    return Text.translatable(fallback, count).setStyle(goal.getStyle());
+                }
+            }
+            return goal;
         }
 
         public @Nullable Text getEndText(GameFunctions.@NotNull WinStatus status, Text winner) {

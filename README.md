@@ -100,7 +100,7 @@ Manosaba Express 菜单由 `WatheClient#onInitializeClient` 调用 `MenuTheme.re
 
 | 页面或问题 | 定位入口 |
 | --- | --- |
-| 首启、语言键闪现、加载粒子或旧背景闪现 | [MenuOverlayMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuOverlayMixin.java) 接入 `SplashOverlay`，[MenuArt](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuArt.java) 负责首启文案回退、粒子聚散和全屏加载画面。[MenuTitleScreenMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuTitleScreenMixin.java) 接续点击或按 Enter 后的主界面过渡。 |
+| 首启、语言键闪现、加载粒子或旧背景闪现 | [MenuOverlayMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuOverlayMixin.java) 接入 `SplashOverlay`，[MenuArt](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuArt.java) 负责首启文案回退和全屏加载画面。[MenuGalaxyParticles](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuGalaxyParticles.java) 绘制正面顺时针星系、弧形拖尾和独立散射。首启就绪后继续旋转，鼠标左键或 Enter 确认后由 [MenuTheme](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuTheme.java) 和 [MenuTitleScreenMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuTitleScreenMixin.java) 接续退场。重载与进出世界随转场自动散开，减少动态时使用静态星点和淡出。 |
 | 主界面按钮排布和返回动效 | [MenuTitleLayout](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuTitleLayout.java) 移除 `menu.online`（Minecraft Realms），同步调整视觉和 Tab 顺序为多人游戏在前、单人游戏在后，模组及底部工具按剩余行补位。[MenuTheme](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuTheme.java) 的 `screenChanging`、`Page.layout` 与 `audioPanelPose` 管理从子页返回时的位姿。菜单外观从上方进场，音乐面板、滑块、静音键和 `title.credits` 从下方进场，共用约 380 ms 的减速曲线。逐字标题与天平在 `MenuArt.title`。 |
 | 暂停菜单、选项、按钮悬停和滑块 | [MenuTheme](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuTheme.java) 的 `Page.layout` 驱动 Esc 标题和按钮的四角进退场。选项从父页打开时四角进场，`MenuLifecycleMixin.Options` 在返回父页时触发退场，子页往返沿用即时切换。[MenuButtonsMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuButtonsMixin.java) 接入真实渲染和命中，`MenuFonts.buttonLabel` 按字形块改变间距，`MenuSliderStyle` 统一滑轨和滑块。 |
 | 创建世界、难度锁、局域网、统计信息和进度 | [MenuWorldScreensMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuWorldScreensMixin.java) 与 [MenuWorldUi](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuWorldUi.java) 处理专用控件和进度窗体。[MenuWorldTabs](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuWorldTabs.java) 驱动「游戏 / 世界 / 更多」从屏幕外横向错峰切换。同排控件保持间距，原版 `TabManager` 保存输入与选项状态。主题同样覆盖游戏规则、实验性内容、数据包、世界自定义和预设子页。 |
@@ -115,6 +115,19 @@ Manosaba Express 菜单由 `WatheClient#onInitializeClient` 调用 `MenuTheme.re
 - [MenuCanvas](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuCanvas.java) 注册 `menu_surface` 和 `menu_sprite` 着色器。圆角、边线和贴图绘制分别从 [shaders/core](src/main/resources/assets/wathe/shaders/core) 和 [textures/gui/menu](src/main/resources/assets/wathe/textures/gui/menu) 定位。菜单翻译使用 `wathe.menu.*`。中文在 [zh_cn.json](src/main/resources/assets/wathe/lang/zh_cn.json)，英文维护 [WatheLangGen](src/main/java/dev/doctor4t/wathe/datagen/WatheLangGen.java) 与 [生成的 en_us.json](src/main/generated/assets/wathe/lang/en_us.json)。
 
 整合包的界面兼容入口、调试顺序和验收路径见 [AGENTS.md 的游戏界面开发与联调](AGENTS.md#游戏界面开发与联调)。
+
+### 谋杀模式欢迎公告
+
+管理员（权限等级 2 及以上）输入 `/wathe welcomeColor` 查看全服设置，也可用 `/wathe:welcomeColor`。下列两项默认开启，随存档跨维度保存，修改后同步到在线玩家当前的公告和后续转职公告，不重播动画或声音。关闭时只还原相应部分的职业原色，“欢迎登岛”和第二行保留魔法配色。
+
+| 指令 | 控制范围 |
+| --- | --- |
+| `/wathe welcomeColor role <true|false>` | 第一行职业名的粉白混色 |
+| `/wathe welcomeColor goal <true|false>` | 第三行职业介绍的淡紫混色，包含换行内容 |
+
+- [RoundTextRenderer](src/main/java/dev/doctor4t/wathe/client/gui/RoundTextRenderer.java) 将 `wathe:murder` 和 `harpymodloader:modded` 的欢迎包交给 [WelcomeAnimation](src/main/java/dev/doctor4t/wathe/client/gui/welcome/WelcomeAnimation.java)。开局和转职复用同一个入口，扩展继续注册职业、颜色和本地化目标即可。新的欢迎包、停局和断线会清理上一条公告。
+- [WelcomeTextLayout](src/main/java/dev/doctor4t/wathe/client/gui/welcome/WelcomeTextLayout.java) 用客户端当前字体测宽并保留样式。完全展开的额外字距由 `TRACKING` 控制，聚拢时的字符中心距比例由 `COMPACT` 控制。天平跟随首尾字形，长目标自动换行。粒子密度和漂浮幅度沿用菜单性能与减少动态设置。
+- [WelcomeSoundController](src/main/java/dev/doctor4t/wathe/client/gui/welcome/WelcomeSoundController.java) 用非空间化声音实例播放前奏与四个拍点。正常情况下第 80 tick 启动渐强声，第 100、160、220 tick 展开各行，第 278 tick 文字消失，第 279 tick 播放收尾音，再过 650 毫秒星点消失。开局黑幕仍静音时只短暂推迟本地公告，服务端安全时间照常运行。
 
 ## 对局生命周期
 

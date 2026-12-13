@@ -245,7 +245,7 @@
 	},
 	"ui.riser": {
 		"sounds": [
-			"wathe:ui/riser"
+			{ "name": "wathe:ui/riser", "preload": true }
 		],
 		"subtitle": "subtitles.ui.riser"
 	}

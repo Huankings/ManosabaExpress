@@ -59,6 +59,7 @@
     "client.menu.MenuLifecycleMixin$Options",
     "client.menu.MenuLifecycleMixin$Terrain",
     "client.menu.MenuLifecycleMixin$WorldEntry",
+    "client.menu.MenuLifecycleMixin$WorldProgress",
     "client.menu.MenuLifecycleMixin$WorldReveal",
     "client.menu.MenuListIconMixin$Controls",
     "client.menu.MenuListIconMixin$PackAndWorld",

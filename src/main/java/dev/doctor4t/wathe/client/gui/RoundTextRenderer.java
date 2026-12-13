@@ -9,6 +9,7 @@ import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent.RoundEndRoleDisplay;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.client.WatheClient;
+import dev.doctor4t.wathe.client.gui.welcome.WelcomeAnimation;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheSounds;
@@ -44,6 +45,8 @@ public class RoundTextRenderer {
     private static final int END_DURATION = 200;
     private static RoleAnnouncementTexts.RoleAnnouncementText role = RoleAnnouncementTexts.CIVILIAN;
     private static int welcomeTime = 0;
+    // 两种谋杀模式共用一份客户端公告。其它模式保持原来的计时与声音，结算不参与这条时间线。
+    private static WelcomeAnimation welcome;
     private static int killers = 0;
     private static int targets = 0;
     private static int endTime = 0;
@@ -189,7 +192,9 @@ public class RoundTextRenderer {
         endHudWidth = context.getScaledWindowWidth();
         endHudHeight = context.getScaledWindowHeight();
 
-        if (welcomeTime > 0) {
+        if (welcome != null) {
+            welcome.render(renderer, context, MinecraftClient.getInstance().getRenderTickCounter().getTickDelta(false));
+        } else if (welcomeTime > 0) {
             context.getMatrices().push();
             context.getMatrices().translate(context.getScaledWindowWidth() / 2f, context.getScaledWindowHeight() / 2f + 3.5, 0);
             context.getMatrices().push();
@@ -385,8 +390,22 @@ public class RoundTextRenderer {
     }
 
     public static void tick() {
-        if (MinecraftClient.getInstance().world != null && GameWorldComponent.KEY.get(MinecraftClient.getInstance().world).getGameMode() != WatheGameModes.DISCOVERY) {
-            ClientPlayerEntity player = MinecraftClient.getInstance().player;
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.world == null) {
+            clearWelcome();
+            return;
+        }
+        GameWorldComponent game = GameWorldComponent.KEY.get(client.world);
+        // 公告包和模式同步可能同帧先后到达，在首个客户端 tick 才选择渲染器，不依赖 Harpy 的类。
+        if (welcomeTime == WELCOME_DURATION && WelcomeAnimation.supports(game)) {
+            welcome = new WelcomeAnimation(role, killers, targets);
+            welcomeTime = 0;
+        }
+        if (welcome != null && !welcome.tick(client, game)) {
+            clearWelcome();
+        }
+        if (game.getGameMode() != WatheGameModes.DISCOVERY) {
+            ClientPlayerEntity player = client.player;
             if (welcomeTime > 0) {
                 switch (welcomeTime) {
                     case 200 -> {
@@ -425,14 +444,24 @@ public class RoundTextRenderer {
     }
 
     public static void startWelcome(RoleAnnouncementTexts.RoleAnnouncementText role, int killers, int targets) {
+        // 局内转职也会发送同一个包，必须先回收上次尚未播完的声音和粒子。
+        clearWelcome();
         RoundTextRenderer.role = role;
         welcomeTime = WELCOME_DURATION;
         RoundTextRenderer.killers = killers;
         RoundTextRenderer.targets = targets;
     }
 
-    public static void startEnd() {
+    public static void clearWelcome() {
+        if (welcome != null) {
+            welcome.stop();
+            welcome = null;
+        }
         welcomeTime = 0;
+    }
+
+    public static void startEnd() {
+        clearWelcome();
         endTime = END_DURATION;
     }
 

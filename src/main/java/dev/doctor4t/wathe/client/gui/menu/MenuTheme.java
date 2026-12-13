@@ -105,7 +105,10 @@ public final class MenuTheme {
     private static boolean runningAction;
     private static double theatreStarted = -1;
     private static double worldRevealAt = -1;
-    private static double worldPreparationAt = -1;
+    private static double lastWorldOrbit = -1;
+    private static boolean showingSave;
+    private static boolean saveReleasePending;
+    private static double saveReleaseAt = -1;
     private static boolean sawWorldLoading;
 
     private MenuTheme() {
@@ -144,7 +147,8 @@ public final class MenuTheme {
             });
             ScreenKeyboardEvents.allowKeyPress(screen).register((current, key, scancode, modifiers) -> {
                 if (blockingBoot(current)) {
-                    if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_SPACE) {
+                    // 首启就绪后只有左键或 Enter 能触发散开。保持拦截其他按键，防止误操作底下的主菜单。
+                    if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
                         acceptBoot(client);
                     }
                     return false;
@@ -249,7 +253,11 @@ public final class MenuTheme {
         return defer(screen, null, screen::close, false);
     }
 
-    static boolean reducedMotion() {
+    public static boolean lowDetail() {
+        return preferences.lowDetail;
+    }
+
+    public static boolean reducedMotion() {
         return preferences.reducedMotion;
     }
 
@@ -259,7 +267,7 @@ public final class MenuTheme {
         }
         double now = frameTime();
         // 从玩家实际看到的第一帧计时，接续到「点击进入」阶段。资源应用可能短暂阻塞渲染线程；
-        // 只限制开场的单帧跳跃，避免恢复绘制时整段散开或回聚已被跳过。
+        // 限制阻塞后的单帧跳跃。就绪提示只改变文案，轨道持续到 acceptBoot 接受输入为止。
         if (!Double.isNaN(bootFrameAt)) {
             bootVisualAge += MathHelper.clamp(now - bootFrameAt, 0, 64);
         }
@@ -421,6 +429,19 @@ public final class MenuTheme {
         double time = frameTime();
         double age = time - page.startedAt;
         MenuNavigation.restore(screen);
+        // 保存有时只显示一帧。第一帧目标页面才开始计时，既能接续保存画面，也不推迟原版切页和输入。
+        if (saveReleasePending) {
+            saveReleasePending = false;
+            saveReleaseAt = MinecraftClient.getInstance().getOverlay() == null ? time : -1;
+        }
+        if (saveReleaseAt >= 0 && MinecraftClient.getInstance().getOverlay() == null) {
+            double elapsed = time - saveReleaseAt;
+            if (elapsed >= MenuGalaxyParticles.RELEASE_MS) {
+                saveReleaseAt = -1;
+            } else {
+                MenuGalaxyParticles.loading(context, screen.width, screen.height, lastWorldOrbit + elapsed, elapsed);
+            }
+        }
         if (page.kind == Kind.COMPAT) {
             // Sodium/Reese 等可以直接绘制背景。只在边缘补框，内部面板和模组标志优先。
             MenuArt.frame(context, screen.width, screen.height, 0x967E4A6A);
@@ -576,7 +597,9 @@ public final class MenuTheme {
         double age = page == null ? 0 : now - page.startedAt;
         Text status = page != null && page.status != null ? page.status : screen.getTitle();
         double changeAge = page == null || page.status == null ? age : now - page.statusAt;
-        MenuArt.loading(context, screen.width, screen.height, status, age, changeAge, -1);
+        // 连续连接、读档和下载地形会更换 Screen。文字按页面重新计时，星系在各页间共享同一时钟。
+        lastWorldOrbit = now - BOOT_TIME;
+        MenuArt.loading(context, screen.width, screen.height, status, lastWorldOrbit, changeAge, -1);
     }
 
     public static void noteConnectionStatus(Screen screen, Text status) {
@@ -644,12 +667,11 @@ public final class MenuTheme {
         // 原版在创建、读取和保存期间可能同步绘制 MessageScreen。主题只接管这一帧的显示，
         // 原有阻塞点和完成时机照常执行，保存也不会因为动效额外延迟。
         beforeScreenRender(screen, context, mouseX, mouseY);
-        if (worldPreparationAt < 0) {
-            worldPreparationAt = frameTime();
-        }
-        double age = frameTime() - worldPreparationAt;
-        // 这类界面有时只存在一帧，第一帧就显示完整状态文字，粒子仍然按实际经过的时间展开。
-        MenuArt.loading(context, screen.width, screen.height, worldMessage(screen), age, Double.POSITIVE_INFINITY, -1);
+        // 只记录实际显示过的保存画面，避免连接取消、数据包验证失败等路径带出一组无关粒子。
+        showingSave = screen.getTitle().getContent() instanceof TranslatableTextContent text
+                && "menu.savingLevel".equals(text.getKey());
+        lastWorldOrbit = frameTime() - BOOT_TIME;
+        MenuArt.loading(context, screen.width, screen.height, worldMessage(screen), lastWorldOrbit, Double.POSITIVE_INFINITY, -1);
     }
 
     private static Text worldMessage(Screen screen) {
@@ -659,9 +681,11 @@ public final class MenuTheme {
     }
 
     public static void resetWorldPreparation(Screen next) {
-        if (!isWorldPreparation(next)) {
-            worldPreparationAt = -1;
-        }
+        // 只允许从保存界面接到正常返回页，后续切页立即清理。失败页和其他重载不借用保存退场。
+        saveReleasePending = showingSave && (next instanceof TitleScreen || next instanceof SelectWorldScreen
+                || next instanceof MultiplayerScreen);
+        saveReleaseAt = -1;
+        showingSave = false;
     }
 
     public static void renderSplash(DrawContext context, boolean startup, float progress, double age, double finishing) {
@@ -720,7 +744,9 @@ public final class MenuTheme {
         if (!preferences.reducedMotion) {
             context.enableScissor(0, (int) Math.floor(top), width, height);
             try {
-                MenuArt.particles(context, width, height, .60F, time - BOOT_TIME, time - worldRevealAt, 1);
+                // 从最后真正画出的轨道位置散开，跨过世界构建阻塞的时间；保留揭幕裁剪，避免飞入游戏 HUD。
+                double elapsed = time - worldRevealAt;
+                MenuGalaxyParticles.loading(context, width, height, lastWorldOrbit + elapsed, elapsed);
             } finally {
                 context.disableScissor();
             }
@@ -1149,6 +1175,10 @@ public final class MenuTheme {
                     boolean utility = kind == Kind.TITLE && isTitleUtility(widget);
                     MenuTitleLayout.Slot slot = titleLayout.get(widget);
                     int targetY = slot == null ? widget.getY() + (utility ? 0 : footerShift) : slot.y();
+                    // 原版连接页取消按钮在高窗口会压到正圆星系。只下移这一个按钮，并同步真实命中区域。
+                    if (screen instanceof ConnectScreen && "gui.cancel".equals(translationKey(widget))) {
+                        targetY = Math.max(targetY, Math.round(screen.height * .82F));
+                    }
                     boolean mute = kind == Kind.TITLE && MUSIC_TOGGLE_KEY.equals(translationKey(widget));
                     boolean credits = kind == Kind.TITLE && "title.credits".equals(translationKey(widget));
                     if (mute || credits) {

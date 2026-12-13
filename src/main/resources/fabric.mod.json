@@ -47,6 +47,7 @@
 			"wathe:time",
 			"wathe:autostart",
 			"wathe:roundend",
+			"wathe:welcome_color",
 			"wathe:task_points",
 			"wathe:life_state",
 			"wathe:role",

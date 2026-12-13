@@ -1,6 +1,7 @@
 package dev.doctor4t.wathe.mixin.client.menu;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.doctor4t.wathe.client.gui.menu.MenuNavigation;
 import dev.doctor4t.wathe.client.gui.menu.MenuPackMotion;
@@ -13,6 +14,7 @@ import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
+import net.minecraft.client.gui.screen.world.LevelLoadingScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.gui.screen.world.WorldListWidget;
 import net.minecraft.client.network.CookieStorage;
@@ -21,6 +23,7 @@ import net.minecraft.client.network.ServerInfo;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.sound.MusicTracker;
+import net.minecraft.server.WorldGenerationProgressTracker;
 import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -90,6 +93,20 @@ final class MenuLifecycleMixin {
             // 主题从同一个状态绘制逐字文本，连接页自带的读屏和取消按钮仍照常运行。
             if (!MenuTheme.renderingLoadingScreen((ConnectScreen) (Object) this)) {
                 context.drawCenteredTextWithShadow(font, text, x, y, color);
+            }
+        }
+    }
+
+    @Mixin(LevelLoadingScreen.class)
+    abstract static class WorldProgress {
+        // 原版在主题背景之后把黑色区块图画到屏幕中央，会挡住星系上半部。仅省略主题页的这一次绘制，
+        // 百分比、进度跟踪、读屏和加载结束仍完全交给原版，其他调用 drawChunkMap 的界面不受影响。
+        @WrapOperation(method = "render", at = @At(value = "INVOKE",
+                target = "Lnet/minecraft/client/gui/screen/world/LevelLoadingScreen;drawChunkMap(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/server/WorldGenerationProgressTracker;IIII)V"))
+        private void wathe$keepGalaxyVisible(DrawContext context, WorldGenerationProgressTracker tracker,
+                                             int x, int y, int size, int gap, Operation<Void> original) {
+            if (!MenuTheme.renderingLoadingScreen((LevelLoadingScreen) (Object) this)) {
+                original.call(context, tracker, x, y, size, gap);
             }
         }
     }

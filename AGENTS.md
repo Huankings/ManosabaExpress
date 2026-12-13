@@ -62,6 +62,7 @@
 - `src/main/java/dev/doctor4t/wathe/mixin/client/scenery/RenderSystemFogStateMixin.java`：把 Wathe 最终雾距暴露给 RenderSystem getter，供 Iris `FogUniforms` 读取。
 - `src/main/java/dev/doctor4t/wathe/mixin/client/ui/InGameHudMixin.java`：Wathe 统一调度 `HudOverlayApi` 的客户端注入点，扩展侧一般不应再直接 mixin 这个类。
 - 客户端菜单从 `WatheClient#onInitializeClient` 进入 `MenuTheme.register()`，界面定位见 [游戏界面开发与联调](#游戏界面开发与联调)。
+- 首启与加载转场见 [加载星系](#加载星系)。局内欢迎公告、转职重播、全服混色指令和前奏漏播见 [谋杀模式欢迎公告](#谋杀模式欢迎公告)。
 
 ### Wathe API
 
@@ -237,6 +238,7 @@ StarryExpress 当前只作为指南书 / 图鉴和装饰 Mod 使用，不再定�
 | 网页菜单移植说明 | `D:\ai工作需求\mc游戏界面设计网页化\Wathe 菜单界面移植说明.md` |
 | 网页原型 | `D:\ai工作需求\mc游戏界面设计网页化\Manosaba-Express`，其中 `app.js` 管页面和触发，`effects.js` 管动效，`styles.css` 管样式 |
 | 历次菜单测试与需求 | `D:\哈比快车最新源码\wathe\txt要求\开发通用模板提示词\1\游戏界面前端修改.txt`，截图在 `D:\哈比快车最新源码\wathe\游戏界面图标` |
+| 加载与公告交接 | [视觉说明、拍点和实机对照](<../游戏界面图标/界面描述文档/Wathe 前端界面与 UI 生图交接.md>) · [游戏界面前端修改2.txt](../txt要求/开发通用模板提示词/1/游戏界面前端修改2.txt) |
 | 整合包测试实例的模组目录 | `D:\mc\哈比快车整合包\versions\列车对方测试\.minecraft\versions\哈比快车测试\mods` |
 
 ### 按现象定位
@@ -247,9 +249,24 @@ StarryExpress 当前只作为指南书 / 图鉴和装饰 Mod 使用，不再定�
 - 资源包选中变黑底白框时，查 `MenuListMixin` 包裹的 `EntryListWidget#renderEntry` 选中背景调用，覆盖有无滚动条时的原版分支。跨栏跳动查 `MenuPackMotionMixin` 包裹的 `PackScreen#updatePackLists`，飞行卡片在 `GameRenderer` 提交 GUI 批次后绘制。重载叠字查 `MenuOverlayMixin`，失败后回退与重开列表查 `MenuPackReloadMixin` 和 `MenuNavigation`。出现 `ClosedChannelException` 时同时检查 `MenuSoundExecutorMixin`，流式 OGG 读取期间通过 `LockSupport.unpark` 唤醒声音线程，避免中断关闭 Fabric 共享资源通道。
 - 第三方界面先核对实际安装的 JAR 和运行中的 Screen 类。`MenuTheme.Kind.COMPAT` 管 Sodium、Reese’s Sodium Options、Iris、Controlling、ETF / EMF、Mod Menu、ReplayMod 和 RuOK 等入口的主题接入。Controlling 的键位行继续处理按键设置与冲突，No Chat Reports 继续绘制多人列表右侧状态图标，`MenuListIconMixin` 只收进左侧预览图和对应操作符号。ReplayMod 暂停页录制控件另查 `MenuReplayRecordingMixin`，ETF 返回资源包页的状态恢复另查 `MenuNavigation.beforeScreenChange`。
 
+### 加载星系
+
+- [MenuGalaxyParticles](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuGalaxyParticles.java) 首帧即画完整正圆星系，按每颗星的独立参数顺时针运行，回溯轨迹绘制短拖尾。保留横纵等比例与自然疏密，不恢复纵向压扁或整团周期性开合。首启半径由 `MenuArt.boot` 按标题与提示之间的空位计算。
+- **首启资源就绪后仍旋转**。`MenuTheme.bootArtTime` 延续到等待页，只有遮罩移除后的左键、Enter 或小键盘 Enter 经 `acceptBoot` 触发一次散开，空格无效。资源重载、进世界和保存返回随实际转场自动退场，不延长原版流程。查 `MenuOverlayMixin`、`MenuTheme.lastWorldOrbit / afterGameRender / resetWorldPreparation`，失败回退不能误用首启或保存退场。
+- 读档黑方图挡住星系时查 `MenuLifecycleMixin.WorldProgress`，只在主题页跳过 `LevelLoadingScreen.drawChunkMap`，保留百分比和读屏。连接页取消按钮查 `MenuTheme.Page`，绘制和点击位置要一致。标准、低配、减少动态分别用 92、40、18 颗，减少动态只显示静态星点并淡出。
+
+### 谋杀模式欢迎公告
+
+- 开局、Harpy 转职和扩展重发都走 `AnnounceWelcomePayload.Receiver → RoundTextRenderer.startWelcome → tick / renderHud`。[WelcomeAnimation.supports](src/main/java/dev/doctor4t/wathe/client/gui/welcome/WelcomeAnimation.java) 只匹配 `wathe:murder` 和 `harpymodloader:modded`。保留其它模式与结算原有分支。新包覆盖、停局、结算、断线时清理旧公告和它自己的声音实例。扩展沿用职业注册、翻译和原公告包，无需逐职业注入 HUD。
+- [WelcomeTextLayout](src/main/java/dev/doctor4t/wathe/client/gui/welcome/WelcomeTextLayout.java) 用当前 `TextRenderer` 测宽、按样式和字形簇绘制，兼容 Modern UI。保留收束重叠（`COMPACT = .56F`）和展开小字距（`TRACKING = .28F` 上限），天平跟踪首尾字形。第三行经 `RoleAnnouncementText.welcomeGoal` 回退单复数译文。文字向内收时 `WelcomeParticleRenderer` 让星尘向外飞，第四拍后再淡出。拍点见 [交接文档](<../游戏界面图标/界面描述文档/Wathe 前端界面与 UI 生图交接.md#欢迎公告时间线>)。
+- 全服混色由 [WelcomeColorCommand](src/main/java/dev/doctor4t/wathe/command/WelcomeColorCommand.java) 在 `Wathe` 注册。权限等级 2 及以上用 `/wathe welcomeColor` 查询，`role <true|false>` 控制第一行职业名，`goal <true|false>` 控制第三行。兼容 `/wathe:welcomeColor`。两项独立，默认开启，关闭只还原相应职业原色。模板「欢迎登岛」和第二行始终保留魔法配色。
+- [WelcomeColorComponent](src/main/java/dev/doctor4t/wathe/cca/WelcomeColorComponent.java) 挂在全服 scoreboard，注册位置为 `WatheComponents.registerScoreboardComponentFactories` 和 `fabric.mod.json` 的 `wathe:welcome_color`。NBT 的 `Role`、`Goal` 缺键分别按 true 读取，显式 false 要跨重启保留。服务端 `KEY.sync`，客户端逐帧选取缓存的原色或混色字形。不要改职业注册色、重发公告、重建轨迹或把开关写进本机菜单配置。
+- 前奏漏播先查 `WatheClient.isRoundFadeMuted` 和 `WelcomeSoundController`。黑幕含额外停留时间，主音量增益须限制在 0～1，不能外推成负值。保留 `sounds.json` 对 `ui.riser` 的预加载、非空间化 UI 声源、起奏前最多 20 tick 等待和启动阶段最多一次补播。尊重主动静音。正常结束允许尾音自然播完，避免按整个音效分类停声。
+
 ### 编译与实机核对
 
 - 界面改动优先落在 Wathe 客户端。扩展源码只在联调确认存在兼容问题且任务允许时调整。纯文档更新校验链接和源码位置即可。
+- 公告联调在整合包副本用临时脚本发真实公告包，覆盖原版和扩展、Modern UI 开关、长文、转职覆盖、提前结算、黑幕延迟和声源中断。播放中切换混色四种组合，检查模板、职业名、第二行、第三行的实际颜色，再重连或重启验证持久化。脚本和取色记录见 [公告回归资料](<../游戏界面图标/界面描述文档/Wathe 前端界面与 UI 生图交接.md#公告回归资料>)，临时测试模组不得进入交付包。
 - 任务要求完整联调时，先编译 Wathe，将 `build/libs/wathe-1.3.4-1.21.1.jar` 同步到四个扩展的 `libs`，按 [编译和 jar 传递顺序](#编译和-jar-传递顺序) 构建 HarpyModLoader、NoellesRoles、kinssaba 和 StarryExpress。StarryExpress 在工程根目录使用 `D:\gradle-9.4.1\bin\gradle.bat`。
 - 在整合包测试实例或其副本中用新 JAR 复现目标路径。改布局时检查普通分辨率和窄窗口、鼠标点击和 Tab 顺序。改动画时检查标准、低配和减少动态，以及进场时的快速返回。改资源包时检查两栏启用与移除、同栏换序、有无滚动条的选中样式，并在副本中验证失败回退。涉及单人存档创建、删除确认或难度锁时使用临时世界。
 

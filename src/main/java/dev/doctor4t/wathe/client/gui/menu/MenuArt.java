@@ -12,8 +12,7 @@ import net.minecraft.util.math.RotationAxis;
 import java.util.Random;
 
 /** 按网页原型的图层顺序组装布景、字样和粒子，所有运动保留逻辑坐标的小数部分。 */
-final class MenuArt {
-    static final int[] RIBBON = {0xFFF68DB4, 0xFFD9A8FF, 0xFFA7E1EC, 0xFFF4C198, 0xFFFCD2DF, 0xFFA165BC};
+public final class MenuArt {
     private static final int[] WING_COLORS = {0xA67F1734, 0xBEA32345, 0xDCDE3159};
     private static final int[] PROP_TILES = {0, 2, 4, 1, 3, 5};
     private static final Identifier SWORD = Identifier.of("wathe", "textures/gui/menu/ritual_sword.png");
@@ -22,17 +21,12 @@ final class MenuArt {
     private static final Identifier TITLE_GLYPHS = Identifier.of("wathe", "textures/gui/menu/wordmark_letters.png");
     private static final float[] MAIN_ADVANCE = {103.85F, 56.44F, 66.17F, 60.38F, 48.40F, 56.44F, 62.73F, 56.44F};
     private static final float[] SUB_ADVANCE = {73.17F, 56.11F, 64.75F, 51.68F, 52.83F, 48.29F, 48.29F};
-    private static final int STANDARD_PARTICLES = 92;
-    private static final int LOW_PARTICLES = 40;
     private static final int STANDARD_BUTTERFLIES = 26;
     private static final int LOW_BUTTERFLIES = 8;
-    private static final int SCATTER = 1160;
-    private static final int OUTSIDE_HOLD = 150;
-    private static final int GATHER = 1010;
-    private static final int PARTICLE_CYCLE = SCATTER + OUTSIDE_HOLD + GATHER + 180;
-    private static final float[] ANGLE = new float[STANDARD_PARTICLES];
-    private static final float[] RADIUS = new float[STANDARD_PARTICLES];
-    private static final float[] DRIFT = new float[STANDARD_PARTICLES];
+    // 原布景随机序列仍供星点、剑身和蝴蝶共用。加载星系独立取样，调密度时不改变主界面构图。
+    private static final float[] ANGLE = new float[65];
+    private static final float[] RADIUS = new float[ANGLE.length];
+    private static final float[] DRIFT = new float[ANGLE.length];
 
     static {
         Random random = new Random(0x7ae498);
@@ -106,7 +100,7 @@ final class MenuArt {
 
     private static void stars(DrawContext context, int width, int height, double elapsed, float alpha) {
         MenuPreferences options = MenuTheme.preferences();
-        int count = options.lowDetail ? 28 : 65;
+        int count = options.lowDetail ? 28 : ANGLE.length;
         float time = options.reducedMotion ? 0 : (float) (elapsed / 1000);
         for (int i = 0; i < count; i++) {
             float x = width * ((i + 1) * .618034F % 1);
@@ -310,7 +304,12 @@ final class MenuArt {
                 MathHelper.clamp(width * .025F, 8.5F, 15), time, exit, -height * .26F - 24,
                 20, .42F, opacity(0xFFF1CAD8, alpha));
         props(context, width, height, time, exit, alpha);
-        particles(context, width, height, .655F, time, exit, alpha);
+        // 以标题和提示菱形之间的空间布置正圆，退场期间仍沿用原始边界，避免文字飞走时星系突变。
+        float upper = top + size * 1.82F + 2;
+        float lower = height * .773F - size * .20F - 2;
+        float centerY = Math.max(height * .64F, (upper + lower) * .5F);
+        float radius = Math.max(1, Math.min(height * .12F, lower - centerY));
+        MenuGalaxyParticles.render(context, center, centerY, radius, time, exit, alpha);
     }
 
     private static void props(DrawContext context, int width, int height, double time, double exit, float alpha) {
@@ -342,7 +341,8 @@ final class MenuArt {
         }
     }
 
-    private static void scalePan(DrawContext context, float x, float y, float size, double time, boolean mirror, float alpha) {
+    // 公告只复用装饰图集与秤盘关节，不使用菜单的轮廓字库，以便 Modern UI 继续接管局内字体。
+    public static void scalePan(DrawContext context, float x, float y, float size, double time, boolean mirror, float alpha) {
         float direction = mirror ? -1 : 1;
         boolean reduced = MenuTheme.preferences().reducedMotion;
         float wobble = reduced ? 0 : MathHelper.sin((float) (time / 810) + (mirror ? 2.2F : 0));
@@ -403,7 +403,7 @@ final class MenuArt {
             seal(context, width, height, .5F, .61F, alpha * .76F);
             frame(context, width, height, opacity(0xFFC489A4, alpha));
         }
-        particles(context, width, height, .60F, age, finishing, 1);
+        MenuGalaxyParticles.loading(context, width, height, age, finishing);
         if (alpha > .04F) {
             String message = status.getString();
             float reveal = MenuTheme.preferences().reducedMotion ? 1
@@ -432,51 +432,12 @@ final class MenuArt {
         }
     }
 
-    static void particles(DrawContext context, int width, int height, float centerHeight, double age, double exit, float opacity) {
-        MenuPreferences options = MenuTheme.preferences();
-        boolean reduced = options.reducedMotion;
-        int count = reduced ? 18 : options.lowDetail ? LOW_PARTICLES : STANDARD_PARTICLES;
-        double pulseTime = Math.max(0, exit < 0 ? age : age - exit);
-        float spread = reduced ? .72F : particleRadius(pulseTime);
-        float release = exit < 0 ? 0 : easeOut(clampProgress(exit, 365));
-        float alpha = opacity * (exit < 0 ? 1 : 1 - smooth(clampProgress(exit - 55, 310)));
-        // 所有粒子用同一个径向包络，旋转只改变角度。最终散开从触发时的半径向外续接。
-        float extent = .075F + spread + (1.52F - spread) * release;
-        float radius = Math.min(Math.min(width * .36F, height * .62F), 290);
-        float rotation = reduced ? 0 : (float) (age * .00037);
-        float yMid = height * centerHeight;
-        for (int i = 0; i < count; i++) {
-            float drift = MathHelper.sin(rotation * 2 + DRIFT[i]);
-            float angle = ANGLE[i] + rotation + drift * .22F;
-            float r = radius * RADIUS[i] * extent * (1 + .14F * drift + .065F * MathHelper.sin(rotation + DRIFT[i] * 1.61F));
-            float x = width / 2F + MathHelper.cos(angle) * r;
-            float y = yMid + MathHelper.sin(angle) * r * .4F;
-            float size = (i % 11 == 0 ? 3.7F : 2.1F) * (1 + .55F * RADIUS[i]);
-            int tint = opacity(RIBBON[i % RIBBON.length], (.72F - .23F * spread + .25F * RADIUS[i]) * alpha);
-            spark(context, x, y, size, tint);
-        }
-    }
-
-    private static void spark(DrawContext context, float x, float y, float size, int tint) {
+    public static void spark(DrawContext context, float x, float y, float size, int tint) {
         MenuCanvas.ornament(context, x - size / 2, y - size / 2, size, size, 200, 512, 128, 128, tint);
     }
 
     private static void diamond(DrawContext context, float x, float y, float size, int tint) {
         MenuCanvas.ornament(context, x - size / 2, y - size / 2, size, size, 340, 512, 128, 128, tint);
-    }
-
-    private static float particleRadius(double age) {
-        double step = Math.max(0, age) % PARTICLE_CYCLE;
-        if (step < SCATTER) {
-            float progress = smooth((float) (step / SCATTER));
-            return progress * (2 - progress);
-        }
-        step -= SCATTER + OUTSIDE_HOLD;
-        if (step < 0) {
-            return 1;
-        }
-        float t = clampProgress(step, GATHER);
-        return 1 - t * t * t * (10 + t * (6 * t - 15));
     }
 
     static int opacity(int color, float alpha) {
