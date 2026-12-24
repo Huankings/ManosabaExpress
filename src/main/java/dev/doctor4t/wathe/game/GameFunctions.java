@@ -8,6 +8,7 @@ import dev.doctor4t.wathe.api.MapEffect;
 import dev.doctor4t.wathe.api.PlayerLifeStateApi;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheGameModes;
+import dev.doctor4t.wathe.game.mapeffect.HarpyExpressTrainMapEffect;
 import dev.doctor4t.wathe.api.appearance.BodyAppearanceApi;
 import dev.doctor4t.wathe.api.body.PlayerBodyInfoApi;
 import dev.doctor4t.wathe.api.death.BodySpawnContext;
@@ -484,9 +485,15 @@ public class GameFunctions {
             train.setFog(enhancements.getFogConfig().enabled());
         }
 
+        // 同维度 /reload 后在开局重新同步范围和运动参数，避免客户端一直沿用入服时的旧值。
+        enhancements.sync();
         if (enhancements.hasSnowParticlesConfig()) {
             // snow_particles.enabled 同样只作为地图开局默认值，客户端粒子数量仍读取完整 JSON。
             train.setSnow(enhancements.getSnowParticlesConfig().enabled());
+        } else if (train.getSpeed() == 0 || !(gameComponent.getMapEffect() instanceof HarpyExpressTrainMapEffect)) {
+            // 缺省雪配置的旧静态地图保持无雪，不能继承列车初始化或上一局指令残留的 true。
+            // 移动列车仍沿用其地图效果给出的默认值，运行中改为零速时已有雪会改为自然飘落。
+            train.setSnow(false);
         }
 
         if (enhancements.hasJumpConfig()) {

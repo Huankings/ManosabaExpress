@@ -249,6 +249,13 @@ StarryExpress 当前只作为指南书 / 图鉴和装饰 Mod 使用，不再定�
 - 资源包选中变黑底白框时，查 `MenuListMixin` 包裹的 `EntryListWidget#renderEntry` 选中背景调用，覆盖有无滚动条时的原版分支。跨栏跳动查 `MenuPackMotionMixin` 包裹的 `PackScreen#updatePackLists`，飞行卡片在 `GameRenderer` 提交 GUI 批次后绘制。重载叠字查 `MenuOverlayMixin`，失败后回退与重开列表查 `MenuPackReloadMixin` 和 `MenuNavigation`。出现 `ClosedChannelException` 时同时检查 `MenuSoundExecutorMixin`，流式 OGG 读取期间通过 `LockSupport.unpark` 唤醒声音线程，避免中断关闭 Fabric 共享资源通道。
 - 第三方界面先核对实际安装的 JAR 和运行中的 Screen 类。`MenuTheme.Kind.COMPAT` 管 Sodium、Reese’s Sodium Options、Iris、Controlling、ETF / EMF、Mod Menu、ReplayMod 和 RuOK 等入口的主题接入。Controlling 的键位行继续处理按键设置与冲突，No Chat Reports 继续绘制多人列表右侧状态图标，`MenuListIconMixin` 只收进左侧预览图和对应操作符号。ReplayMod 暂停页录制控件另查 `MenuReplayRecordingMixin`，ETF 返回资源包页的状态恢复另查 `MenuNavigation.beforeScreenChange`。
 
+### 地图投票与自然雪
+
+- 地图配置说明和示例见 [README](README.md#静态地图与零速自然雪) 与 [模板](map_datapack_template/README.md#制作静态雪景)。`GameFunctions.applyMapEnhancementsAtRoundStart` 在地图效果初始化后写入实时雪开关并同步地图参数。`snow_particles.enabled` 只决定开局默认值，客户端不要重复拦截局内指令。旧静态图未配置雪时保持无雪。
+- `ClientWorldMixin.wathe$addSnowflakes` 区分静态图、实际零速与移动列车。自然雪由 `StaticSnowSpawner` 按客户端世界分开管理，`SnowflakeParticle` 复用贴图但独立计算运动。不要为降雪放宽全局 `isTrainMoving`，也不要在自然雪 X 速度为零时销毁。修改配置时同时检查 Codec、五参兼容构造、CCA 旧键缺省和模板。
+- `WatheClient.handleMapVotingScreen` 仅在可投票阶段允许打开 `MapVotingScreen`。自动打开等待上一局胜负公告，玩家主动关闭后本轮不反复弹出。卡片命中查 `MapVotingLayout` 和绘制后的实际位置，材质查 `MapVotingArt`。地图由服务端 `MapVotingComponent` 按票数加权选择，管理员 `/wathe:mapvote` 用于重开投票。
+- 轮盘通过 `MapRouletteHud` 注册普通 `MAIN_HUD`，不依赖职业存活或地图 HUD 开关。只关闭自己的选票页，不抢其他 Screen、鼠标或 Esc。`MapRouletteAnimation` 用同步剩余 tick 校准 6 秒滚动与 2 秒结果。回归时检查晚加入、重开投票、同维度结束、跨维度、Tab、F1、聊天、背包、暂停和减少动态。
+
 ### 加载星系
 
 - [MenuGalaxyParticles](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuGalaxyParticles.java) 首帧即画完整正圆星系，按每颗星的独立参数顺时针运行，回溯轨迹绘制短拖尾。保留横纵等比例与自然疏密，不恢复纵向压扁或整团周期性开合。首启半径由 `MenuArt.boot` 按标题与提示之间的空位计算。

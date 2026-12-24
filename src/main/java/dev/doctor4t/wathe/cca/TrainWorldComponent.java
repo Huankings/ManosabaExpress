@@ -1,7 +1,6 @@
 package dev.doctor4t.wathe.cca;
 
 import dev.doctor4t.wathe.Wathe;
-import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.game.mapeffect.HarpyExpressTrainMapEffect;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.packet.s2c.play.WorldTimeUpdateS2CPacket;
@@ -56,7 +55,9 @@ public class TrainWorldComponent implements AutoSyncedComponent, ServerTickingCo
     }
 
     public boolean isSnowing() {
-        return WatheClient.gameComponent.getMapEffect() instanceof HarpyExpressTrainMapEffect && snow;
+        // 世界组件只保存服务端决定的实时开关。列车特效类型检查留在客户端定向雪分支，
+        // 这样 generic 静态地图也能使用自然雪，且专用服务器读取开关不会触碰客户端类。
+        return snow;
     }
 
     public void setSnow(boolean snow) {

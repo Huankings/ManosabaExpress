@@ -226,7 +226,11 @@ public class MapEnhancementsWorldComponent implements AutoSyncedComponent {
                     tag.getInt("snowParticlesCount"),
                     tag.getFloat("snowParticlesSpawnOffsetX"),
                     tag.getFloat("snowParticlesSpawnRangeY"),
-                    tag.getFloat("snowParticlesSpawnRangeZ")
+                    tag.getFloat("snowParticlesSpawnRangeZ"),
+                    // 老存档/旧同步包没有这些键；显式填写的 0 则必须保留，不能用非零判断。
+                    tag.contains("snowFall") ? tag.getFloat("snowFall") : SnowParticlesConfig.DEFAULT.staticFallSpeed(),
+                    tag.contains("snowDrift") ? tag.getFloat("snowDrift") : SnowParticlesConfig.DEFAULT.staticDriftStrength(),
+                    tag.contains("snowSway") ? tag.getFloat("snowSway") : SnowParticlesConfig.DEFAULT.staticSwayStrength()
             );
         }
         if (tag.contains("blacklistBlocksCount")) {
@@ -312,6 +316,9 @@ public class MapEnhancementsWorldComponent implements AutoSyncedComponent {
         tag.putFloat("snowParticlesSpawnOffsetX", snowParticles.spawnOffsetX());
         tag.putFloat("snowParticlesSpawnRangeY", snowParticles.spawnRangeY());
         tag.putFloat("snowParticlesSpawnRangeZ", snowParticles.spawnRangeZ());
+        tag.putFloat("snowFall", snowParticles.staticFallSpeed());
+        tag.putFloat("snowDrift", snowParticles.staticDriftStrength());
+        tag.putFloat("snowSway", snowParticles.staticSwayStrength());
 
         InteractionBlacklistConfig blacklist = getInteractionBlacklistConfig();
         tag.putInt("blacklistBlocksCount", blacklist.blocks().size());

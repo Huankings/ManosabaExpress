@@ -1,6 +1,9 @@
 package dev.doctor4t.wathe.mixin.client.scenery;
 
 import dev.doctor4t.wathe.client.WatheClient;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.client.particle.StaticSnowSpawner;
+import dev.doctor4t.wathe.game.mapeffect.HarpyExpressTrainMapEffect;
 import dev.doctor4t.wathe.config.datapack.MapEnhancementsConfiguration.SnowParticlesConfig;
 import dev.doctor4t.wathe.index.WatheBlocks;
 import dev.doctor4t.wathe.index.WatheParticles;
@@ -25,6 +28,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -59,24 +63,35 @@ public abstract class ClientWorldMixin extends World {
         BLOCK_MARKER_ITEMS.add(WatheBlocks.LIGHT_BARRIER.asItem());
     }
 
+    // 每个客户端世界独立维护自然雪预算，不把上一维度的粒子引用挂在全局静态字段中。
+    @Unique private final StaticSnowSpawner wathe$naturalSnow = new StaticSnowSpawner();
+
     @Inject(method = "tick", at = @At("TAIL"))
     public void wathe$addSnowflakes(BooleanSupplier shouldKeepTicking, CallbackInfo ci) {
-        if (!WatheClient.isTrainMoving()
-                || WatheClient.getTrainComponent() == null
-                || !WatheClient.getTrainComponent().isSnowing()
-                || WatheClient.mapEnhancementsWorldComponent == null) {
-            return;
-        }
-
-        SnowParticlesConfig snowConfig = WatheClient.mapEnhancementsWorldComponent.getSnowParticlesConfig();
-        if (!snowConfig.enabled() || snowConfig.count() <= 0) {
-            return;
-        }
-
+        var train = WatheClient.getTrainComponent();
+        var map = WatheClient.mapEnhancementsWorldComponent;
+        var game = WatheClient.gameComponent;
         ClientPlayerEntity player = client.player;
-        if (player == null || this.client.world == null) {
+        if (client.world != (Object) this || player == null || game == null || map == null || train == null
+                || !train.isSnowing() || game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) {
+            wathe$naturalSnow.clear();
             return;
         }
+
+        // enabled 只在开局写入 train；局内 /wathe:setVisual snow 必须能双向覆盖它。
+        SnowParticlesConfig snowConfig = map.getSnowParticlesConfig();
+        if (snowConfig.count() <= 0) {
+            wathe$naturalSnow.clear();
+            return;
+        }
+        if (map.getVisualConfig().staticMap() || train.getSpeed() == 0) {
+            wathe$naturalSnow.tick(client, player, snowConfig);
+            return;
+        }
+        wathe$naturalSnow.clear();
+        // 保留移动列车原有的生成面、天空检查和速度。不要放宽全局 isTrainMoving，
+        // 否则静态场景还会同时启用列车景物、镜头晃动与列车环境音。
+        if (!WatheClient.isTrainMoving() || !(game.getMapEffect() instanceof HarpyExpressTrainMapEffect)) return;
 
         Random random = player.getRandom();
         Vec3d playerVel = player.getMovement();

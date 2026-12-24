@@ -362,6 +362,25 @@ Wathe 的地图系统分为两层。
 }
 ```
 
+### 静态地图与零速自然雪
+
+在 `enhancements.visual` 中设置 `"static_map": true`，并在同级 `snow_particles` 中显式设置 `"enabled": true`。支持 `wathe:generic`。完整示例见 [地图数据包模板](map_datapack_template/README.md#制作静态雪景)。
+
+| `snow_particles` 字段 | 默认值 | 用途 |
+| --- | --- | --- |
+| `enabled` | 配置段内为 true | 开局默认开关。静态图整段缺省时保持无雪，移动列车保留地图效果默认值 |
+| `count` | 350 | 移动列车每 tick 的生成尝试数。自然雪按密度换算，0 或负值禁止生成 |
+| `spawn_offset_x` | -180 | 仅用于移动列车前方的生成面 |
+| `spawn_range_y` | 48 | 列车垂直范围。自然雪取 1～24 格，眼睛上方一倍、下方四分之一倍 |
+| `spawn_range_z` | 32 | 列车 Z 轴范围。自然雪用作 X、Z 两轴半径，限制在 1～32 格 |
+| `static_fall_speed` | 0.045 | 自然雪基础下落速度 |
+| `static_drift_strength` | 0.035 | 自然雪随机水平漂移强度 |
+| `static_sway_strength` | 0.018 | 自然雪周期摆动强度 |
+
+三个新字段均可省略，取值 0～1，单位为格/tick。将漂移和摆动同时设为 0 可垂直降雪。自然雪只影响客户端粒子，不改变原版世界天气。标准粒子设置下最多保留 `min(count × 3, 1200)` 片，减少和最少档再分别降至约 1/2 和 1/8。雪花按寿命分批生成，只在已加载且可见天空的位置生成。
+
+静态图开局速度归零。非静态图在局内用 `/wathe:setVisual trainSpeed 0` 停车后，已开启的列车雪自动改为自然雪，恢复正速度后回到定向雪。静态图始终使用自然雪。开局配置在 `/reload` 后下一局应用，局内 `/wathe:setVisual snow true|false` 临时覆盖开关，不能绕过 `count` 限制。
+
 ### 地图投票
 
 `MapVotingComponent` 负责全服地图投票：
@@ -369,11 +388,11 @@ Wathe 的地图系统分为两层。
 1. 从数据包读取所有地图。
 2. 按当前在线人数过滤 `min_players` / `max_players`。
 3. 如果设置了 `randommapcount`，随机抽取候选地图。
-4. 玩家通过 UI 或 `/wathe:mapvote <index>` 投票。
+4. 上一局胜负公告结束后，投票页自动打开一次。默认 U 键开关，Esc 关闭，滚轮浏览，左键或 Tab 选中后按 Enter 提交。仅 OP 时普通玩家仍可浏览。
 5. 如果所有需要投票的人都投完，自动把剩余时间缩短到 5 秒。
 6. 投票结束后按票数做加权随机，而不是简单最高票。
-7. 进入转盘动画阶段。
-8. `GameFunctions.finalizeVoting(...)` 把所有世界里的玩家迁移到选中维度，并刷新重生点。
+7. 轮盘水平居中，中心距屏幕顶部约为屏高的 17%，顶部至少留 8 个 GUI 逻辑像素。滚动 6 秒、展示结果 2 秒。它不占用键鼠，Esc、聊天和背包正常使用。返回游戏后按服务端进度继续。减少动态模式用进度条代替滚动。
+8. `GameFunctions.finalizeVoting(...)` 将其他维度的玩家传送到选中地图，已经在目标维度的玩家只更新重生点。
 
 如果只有一张合格地图，系统会直接选中它，不进入投票界面。
 
@@ -1192,7 +1211,7 @@ Wathe 默认规则仍受 `/wathe:playerCollision` 和 `/wathe:startnoCollision` 
 | `/wathe:mapvoting restart` | 重新开始地图投票 |
 | `/wathe:mapvoting onlyop <true|false>` | 是否只允许 OP 投票 |
 | `/wathe:mapvoting randommapcount <count>` | 每轮随机候选地图数量 |
-| `/wathe:mapvote <index>` | 用指令投票给某张地图 |
+| `/wathe:mapvote` | 管理员重新发起投票，等同于 `/wathe:mapvoting restart` |
 | `/wathe:giveRoomKey <players> <roomName>` | 给玩家指定房间钥匙 |
 | `/instinct key toggle|hold|check` | 设置本能键为开关 / 长按模式，或查看当前模式 |
 

@@ -68,7 +68,22 @@ public class WatheLangGen extends FabricLanguageProvider {
         builder.add("lobby.autostart.time", "Game starting in %ss");
         builder.add("lobby.autostart.starting", "Game starting");
         builder.add("lobby.voting.active", "Map voting in progress");
-        builder.add("lobby.voting.keybind_hint", "Press [%s] to open / [ESC] to close map voting");
+        builder.add("lobby.voting.keybind_hint", "Press [%s] to open map voting");
+        builder.add("key.wathe.map_vote", "Map vote");
+        builder.add("gui.wathe.map_voting.title", "Map vote");
+        builder.add("gui.wathe.map_voting.selecting", "Choosing a map");
+        builder.add("gui.wathe.map_voting.selected", "Selected map");
+        builder.add("gui.wathe.map_voting.player_range", "%s–%s players");
+        builder.add("gui.wathe.map_voting.unavailable.min_players", "At least %s players");
+        builder.add("gui.wathe.map_voting.unavailable.max_players", "At most %s players");
+        builder.add("gui.wathe.map_voting.unavailable.random_excluded", "Not drawn this round");
+        builder.add("gui.wathe.map_voting.unavailable", "Unavailable");
+        builder.add("gui.wathe.map_voting.votes", "Votes %s");
+        builder.add("gui.wathe.map_voting.voted_stamp", "Voted");
+        builder.add("gui.wathe.map_voting.only_op", "Only operators can vote");
+        builder.add("gui.wathe.map_voting.waiting", "Waiting for players");
+        builder.add("gui.wathe.map_voting.scroll", "Scroll to browse   ·   Esc to close");
+        builder.add("gui.wathe.map_voting.close", "Esc to close");
 
         builder.add("announcement.role.civilian", "Civilian!");
         builder.add("announcement.role.vigilante", "Vigilante!");

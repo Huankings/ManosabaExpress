@@ -78,7 +78,10 @@
       "count": 200,
       "spawn_offset_x": -20.0,
       "spawn_range_y": 10.0,
-      "spawn_range_z": 10.0
+      "spawn_range_z": 10.0,
+      "static_fall_speed": 0.045,
+      "static_drift_strength": 0.035,
+      "static_sway_strength": 0.018
     },
     "gravity": {
       "gravity_multiplier": 1.0

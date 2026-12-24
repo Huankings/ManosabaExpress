@@ -5,6 +5,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.doctor4t.wathe.cca.TrainWorldComponent;
+import dev.doctor4t.wathe.game.GameConstants;
 import net.minecraft.block.Block;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKeys;
@@ -129,7 +130,14 @@ public record MapEnhancementsConfiguration(
         ).apply(instance, CameraShakeConfig::new));
     }
 
-    public record SnowParticlesConfig(boolean enabled, int count, float spawnOffsetX, float spawnRangeY, float spawnRangeZ) {
+    // 追加的三个参数只控制自然雪。保留原五参构造器，旧数据包和已编译的扩展仍能沿用原调用。
+    public record SnowParticlesConfig(boolean enabled, int count, float spawnOffsetX, float spawnRangeY, float spawnRangeZ,
+                                      float staticFallSpeed, float staticDriftStrength, float staticSwayStrength) {
+        public SnowParticlesConfig(boolean enabled, int count, float spawnOffsetX, float spawnRangeY, float spawnRangeZ) {
+            this(enabled, count, spawnOffsetX, spawnRangeY, spawnRangeZ,
+                    GameConstants.STATIC_SNOW_FALL, GameConstants.STATIC_SNOW_DRIFT, GameConstants.STATIC_SNOW_SWAY);
+        }
+
         public static final SnowParticlesConfig DEFAULT = new SnowParticlesConfig(true, 350, -180f, 48f, 32f);
 
         public static final Codec<SnowParticlesConfig> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -137,7 +145,10 @@ public record MapEnhancementsConfiguration(
                 Codec.INT.optionalFieldOf("count", 350).forGetter(SnowParticlesConfig::count),
                 Codec.FLOAT.optionalFieldOf("spawn_offset_x", -180f).forGetter(SnowParticlesConfig::spawnOffsetX),
                 Codec.FLOAT.optionalFieldOf("spawn_range_y", 48f).forGetter(SnowParticlesConfig::spawnRangeY),
-                Codec.FLOAT.optionalFieldOf("spawn_range_z", 32f).forGetter(SnowParticlesConfig::spawnRangeZ)
+                Codec.FLOAT.optionalFieldOf("spawn_range_z", 32f).forGetter(SnowParticlesConfig::spawnRangeZ),
+                Codec.floatRange(0, 1).optionalFieldOf("static_fall_speed", GameConstants.STATIC_SNOW_FALL).forGetter(SnowParticlesConfig::staticFallSpeed),
+                Codec.floatRange(0, 1).optionalFieldOf("static_drift_strength", GameConstants.STATIC_SNOW_DRIFT).forGetter(SnowParticlesConfig::staticDriftStrength),
+                Codec.floatRange(0, 1).optionalFieldOf("static_sway_strength", GameConstants.STATIC_SNOW_SWAY).forGetter(SnowParticlesConfig::staticSwayStrength)
         ).apply(instance, SnowParticlesConfig::new));
     }
 

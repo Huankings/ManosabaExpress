@@ -6,6 +6,7 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVotingComponent;
 import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.client.gui.screen.MapVotingScreen;
+import dev.doctor4t.wathe.client.gui.menu.MapVotingArt;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -23,7 +24,6 @@ public class LobbyPlayersRenderer {
     private static final int TOP_TEXT_Y = 6;
     private static final int COLOR_WHITE = 0xFFFFFFFF;
     private static final int COLOR_DIM = 0xFFAAAAAA;
-    private static final int COLOR_GOLD = 0xFFC5A244;
 
     public static void renderHud(TextRenderer renderer, @NotNull ClientPlayerEntity player, @NotNull DrawContext context) {
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
@@ -31,8 +31,11 @@ public class LobbyPlayersRenderer {
             World world = player.getWorld();
             MapVotingComponent voting = MapVotingComponent.KEY.get(world.getScoreboard());
             boolean isVotingScreenOpen = MinecraftClient.getInstance().currentScreen instanceof MapVotingScreen;
+            // 全屏选票使用半透明暗幕，窄窗口下左下角致谢会透过地图描述。关闭选票即恢复大厅内容。
+            if (isVotingScreenOpen) return;
 
-            if (voting.isVotingActive() && !isVotingScreenOpen) {
+            // 轮盘阶段完全交给公共 HUD，不再重复绘制「正在选择」或已经失效的 U 键提示。
+            if (voting.isVotingActive() && !voting.isRoulettePhase()) {
                 renderVotingPrompt(renderer, context, voting);
             } else if (!voting.isVotingActive()) {
                 renderLobbyPrompt(renderer, context, game, world);
@@ -62,28 +65,19 @@ public class LobbyPlayersRenderer {
         context.getMatrices().push();
         context.getMatrices().translate(context.getScaledWindowWidth() / 2f, TOP_TEXT_Y, 0);
 
-        int keybindHintY;
-        if (!voting.isRoulettePhase()) {
-            int secondsRemaining = Math.max(0, voting.getVotingTicksRemaining() / 20);
-            String timeString = String.format("%d:%02d", secondsRemaining / 60, secondsRemaining % 60);
-            Text timerText = Text.literal(timeString);
-
-            context.getMatrices().push();
-            context.getMatrices().scale(1.5f, 1.5f, 1f);
-            context.drawTextWithShadow(renderer, timerText, -renderer.getWidth(timerText) / 2, 0, getTimerColor(secondsRemaining));
-            context.getMatrices().pop();
-
-            MutableText votingText = Text.translatable("lobby.voting.active");
-            context.drawTextWithShadow(renderer, votingText, -renderer.getWidth(votingText) / 2, 16, COLOR_GOLD);
-            keybindHintY = 28;
-        } else {
-            MutableText selectingText = Text.translatable("gui.wathe.map_voting.selecting");
-            context.drawTextWithShadow(renderer, selectingText, -renderer.getWidth(selectingText) / 2, 0, COLOR_GOLD);
-            keybindHintY = 12;
-        }
-
-        MutableText keybindHint = Text.translatable("lobby.voting.keybind_hint", getMapVoteKeyName());
-        context.drawTextWithShadow(renderer, keybindHint, -renderer.getWidth(keybindHint) / 2, keybindHintY, COLOR_DIM);
+        int seconds = Math.max(0, (voting.getVotingTicksRemaining() + 19) / 20);
+        Text timer = Text.literal(String.format("%d:%02d", seconds / 60, seconds % 60));
+        context.getMatrices().push();
+        context.getMatrices().scale(1.4F, 1.4F, 1);
+        context.drawTextWithShadow(renderer, timer, -renderer.getWidth(timer) / 2, 0, MapVotingArt.timerColor(seconds));
+        context.getMatrices().pop();
+        Text active = Text.translatable("lobby.voting.active");
+        int side = renderer.getWidth(active) / 2;
+        MapVotingArt.diamond(context, -side - 8, 19, 7, MapVotingArt.ROSE);
+        MapVotingArt.diamond(context, side + 8, 19, 7, MapVotingArt.AQUA);
+        context.drawTextWithShadow(renderer, active, -side, 15, MapVotingArt.ROSE);
+        Text hint = Text.translatable("lobby.voting.keybind_hint", getMapVoteKeyName());
+        context.drawTextWithShadow(renderer, hint, -renderer.getWidth(hint) / 2, 27, MapVotingArt.WHITE);
 
         context.getMatrices().pop();
     }
@@ -125,20 +119,9 @@ public class LobbyPlayersRenderer {
         context.getMatrices().pop();
     }
 
-    private static int getTimerColor(int secondsRemaining) {
-        if (secondsRemaining > 10) {
-            return COLOR_GOLD;
-        }
-
-        // 最后十秒做一个轻微闪烁，提醒玩家投票即将结束。
-        float flash = (float) (0.5f + 0.5f * Math.sin(System.currentTimeMillis() / 150.0));
-        int red = (int) (255 * (0.6f + 0.4f * flash));
-        return 0xFF000000 | (red << 16) | (0x30 << 8) | 0x30;
-    }
-
     private static String getMapVoteKeyName() {
         if (WatheClient.mapVoteKeybind == null) {
-            return "H";
+            return "U";
         }
         return WatheClient.mapVoteKeybind.getBoundKeyLocalizedText().getString();
     }

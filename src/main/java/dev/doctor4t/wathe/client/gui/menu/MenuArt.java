@@ -98,7 +98,7 @@ public final class MenuArt {
                 size, size, 0, 0, 512, 512, opacity(0xFFFFFFFF, alpha));
     }
 
-    private static void stars(DrawContext context, int width, int height, double elapsed, float alpha) {
+    static void stars(DrawContext context, int width, int height, double elapsed, float alpha) {
         MenuPreferences options = MenuTheme.preferences();
         int count = options.lowDetail ? 28 : ANGLE.length;
         float time = options.reducedMotion ? 0 : (float) (elapsed / 1000);
@@ -436,7 +436,7 @@ public final class MenuArt {
         MenuCanvas.ornament(context, x - size / 2, y - size / 2, size, size, 200, 512, 128, 128, tint);
     }
 
-    private static void diamond(DrawContext context, float x, float y, float size, int tint) {
+    static void diamond(DrawContext context, float x, float y, float size, int tint) {
         MenuCanvas.ornament(context, x - size / 2, y - size / 2, size, size, 340, 512, 128, 128, tint);
     }
 

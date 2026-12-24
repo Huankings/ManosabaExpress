@@ -374,7 +374,7 @@
   "lobby.autostart.time": "游戏将在 %ss 后开始",
   "lobby.players.count": "已登岛玩家：%s / %s",
   "lobby.voting.active": "地图投票进行中",
-  "lobby.voting.keybind_hint": "按 [%s] 打开 / [ESC] 关闭投票界面",
+  "lobby.voting.keybind_hint": "按 [%s] 打开投票界面",
   "subtitles.block.cargo_box.close": "货箱关闭",
   "subtitles.block.cargo_box.open": "货箱打开",
   "subtitles.block.door.toggle": "门运作",
@@ -498,6 +498,11 @@
   ,"key.wathe.map_vote": "地图投票"
   ,"gui.wathe.map_voting.title": "地图投票"
   ,"gui.wathe.map_voting.selecting": "正在选择地图"
+  ,"gui.wathe.map_voting.selected": "已抽中地图"
+  ,"gui.wathe.map_voting.only_op": "当前仅管理员可投票"
+  ,"gui.wathe.map_voting.waiting": "正在等待更多玩家加入"
+  ,"gui.wathe.map_voting.scroll": "滚轮浏览地图   ·   Esc 关闭"
+  ,"gui.wathe.map_voting.close": "Esc 关闭投票界面"
   ,"gui.wathe.map_voting.player_range": "%s-%s人"
   ,"gui.wathe.map_voting.unavailable.min_players": "至少%s人"
   ,"gui.wathe.map_voting.unavailable.max_players": "最多%s人"

@@ -33,6 +33,7 @@ import dev.doctor4t.wathe.client.gui.StoreRenderer;
 import dev.doctor4t.wathe.client.gui.TimeRenderer;
 import dev.doctor4t.wathe.client.gui.menu.MenuTheme;
 import dev.doctor4t.wathe.client.gui.screen.MapVotingScreen;
+import dev.doctor4t.wathe.client.gui.voting.MapRouletteHud;
 import dev.doctor4t.wathe.client.input.WatheClientInputRules;
 import dev.doctor4t.wathe.client.task.TaskPointClientState;
 import dev.doctor4t.wathe.client.task.TaskPointOverlayRenderer;
@@ -119,7 +120,7 @@ public class WatheClient implements ClientModInitializer {
     private static boolean grenadeThrowModeToggleHeld = false;
     private static boolean instinctToggleActive = false;
     private static boolean hasAutoOpenedVotingScreen = false;
-    private static boolean wasVotingActive = false;
+    private static int previousVotingTicks = -1;
     private static boolean wasHoldingInvisibleHeldItem = false;
     private static boolean defaultInstinctHandlersRegistered = false;
 
@@ -134,6 +135,7 @@ public class WatheClient implements ClientModInitializer {
         WatheConfig.init(Wathe.MOD_ID, WatheConfig.class);
         // 菜单偏好只在客户端加载，独立于会改动局内渲染距离的 WatheConfig。
         MenuTheme.register();
+        MapRouletteHud.register();
         WatheClientInputRules.register();
         ensureDefaultInstinctHandlersRegistered();
         PsychoModeClientApi.registerDefaultClientHandlers();
@@ -467,6 +469,9 @@ public class WatheClient implements ClientModInitializer {
             }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            MapRouletteHud.clear();
+            previousVotingTicks = -1;
+            hasAutoOpenedVotingScreen = false;
             roundFadeMuted = false;
             RoundTextRenderer.clearWelcome();
             TaskPointClientState.clear();
@@ -496,7 +501,7 @@ public class WatheClient implements ClientModInitializer {
                 "category." + Wathe.MOD_ID + ".keybinds"
         ));
 
-        // 地图投票界面开关键：默认 U 打开/关闭，轮盘动画阶段会强制保持打开。
+        // 默认 U 仅切换选票；抽签阶段的 HUD 不参与输入。
         mapVoteKeybind = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key." + Wathe.MOD_ID + ".map_vote",
                 InputUtil.Type.KEYSYM,
@@ -521,51 +526,33 @@ public class WatheClient implements ClientModInitializer {
     }
 
     private static void handleMapVotingScreen(@NotNull MinecraftClient client, @NotNull MapVotingComponent voting) {
-        boolean votingActive = voting.isVotingActive();
-        boolean roulettePhase = votingActive && voting.isRoulettePhase();
-
-        if (votingActive && !wasVotingActive) {
-            hasAutoOpenedVotingScreen = false;
+        MapRouletteHud.tick(voting);
+        boolean pressed = false;
+        // 清掉轮盘和非投票时段积压的按键事件，防止下一轮刚开始就误触。
+        while (mapVoteKeybind != null && mapVoteKeybind.wasPressed()) pressed = true;
+        if (!voting.isVotingActive() || voting.isRoulettePhase()) {
+            // 结束投票只收回自己的 Screen。保留聊天、背包、暂停等页面与原版鼠标焦点。
+            if (client.currentScreen instanceof MapVotingScreen) client.setScreen(null);
+            previousVotingTicks = -1;
+            return;
         }
 
-        /*
-         * 服务端一结算完就会开启投票；客户端稍等结算动画播完再自动打开，
-         * 避免玩家看不到胜负信息。
-         */
-        if (votingActive && !hasAutoOpenedVotingScreen && !RoundTextRenderer.isEndAnimationPlaying()) {
-            if (!(client.currentScreen instanceof MapVotingScreen)) {
-                client.setScreen(new MapVotingScreen());
-            }
+        // 人数变化/管理员重开可能在同一 tick 连续同步 reset 和 start，不能只看 active 边沿。
+        int remaining = voting.getVotingTicksRemaining();
+        if (remaining > previousVotingTicks) hasAutoOpenedVotingScreen = false;
+        previousVotingTicks = remaining;
+        if (client.currentScreen instanceof MapVotingScreen) {
             hasAutoOpenedVotingScreen = true;
+            if (pressed) client.setScreen(null);
+            return;
         }
-
-        if (mapVoteKeybind != null && votingActive && mapVoteKeybind.wasPressed()) {
-            if (roulettePhase) {
-                if (!(client.currentScreen instanceof MapVotingScreen)) {
-                    RoundTextRenderer.clearEndAnimation();
-                    client.setScreen(new MapVotingScreen());
-                    hasAutoOpenedVotingScreen = true;
-                }
-            } else if (client.currentScreen instanceof MapVotingScreen) {
-                client.setScreen(null);
-            } else {
-                RoundTextRenderer.clearEndAnimation();
-                client.setScreen(new MapVotingScreen());
-                hasAutoOpenedVotingScreen = true;
-            }
-        }
-
-        if (roulettePhase && !(client.currentScreen instanceof MapVotingScreen)) {
-            RoundTextRenderer.clearEndAnimation();
+        if (client.currentScreen != null || client.getOverlay() != null) return;
+        // 仅玩家主动打开时可略过上一局公告。自动打开一次后，Esc 关闭不会被反复打断。
+        if (pressed || (!hasAutoOpenedVotingScreen && !RoundTextRenderer.isEndAnimationPlaying())) {
+            if (pressed) RoundTextRenderer.clearEndAnimation();
             client.setScreen(new MapVotingScreen());
             hasAutoOpenedVotingScreen = true;
         }
-
-        if (!votingActive && client.currentScreen instanceof MapVotingScreen) {
-            client.setScreen(null);
-        }
-
-        wasVotingActive = votingActive;
     }
 
     public static class CustomModelProvider implements ModelLoadingPlugin {

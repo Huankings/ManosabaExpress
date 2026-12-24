@@ -26,6 +26,15 @@ public interface GameConstants {
     int FADE_TIME = 40;
     int FADE_PAUSE = 20;
 
+    // 自然雪的速度单位为格/tick。慢雪会在玩家附近停留数秒，必须限制每 tick 的尝试数和同时存活数。
+    // 这些值只影响客户端视觉，不改变世界天气、积雪、移动和列车背景。
+    float STATIC_SNOW_FALL = .045F;
+    float STATIC_SNOW_DRIFT = .035F;
+    float STATIC_SNOW_SWAY = .018F;
+    int STATIC_SNOW_MAX_LIVE = 1200;
+    int STATIC_SNOW_MAX_ATTEMPTS = 24;
+    int STATIC_SNOW_LIFETIME = 180;
+
     /**
      * 玩家连续变化状态（例如体力、心情数值）的网络校准周期。
      *
