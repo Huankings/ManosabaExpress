@@ -1,9 +1,8 @@
 package dev.doctor4t.wathe.api.client.psycho;
 
-import dev.doctor4t.ratatouille.client.util.ambience.AmbienceUtil;
-import dev.doctor4t.ratatouille.client.util.ambience.BackgroundAmbience;
 import dev.doctor4t.wathe.Wathe;
 import dev.doctor4t.wathe.api.client.appearance.PlayerAppearanceApi;
+import dev.doctor4t.wathe.api.client.sound.BackgroundAmbienceApi;
 import dev.doctor4t.wathe.api.psycho.PsychoModeApi;
 import dev.doctor4t.wathe.api.psycho.PsychoModeProfile;
 import dev.doctor4t.wathe.api.psycho.PsychoVisualSettings;
@@ -89,11 +88,12 @@ public final class PsychoModeClientApi {
          * 因此自定义疯魔音乐的扩展，需要在 client initializer 里为自己的 SoundEvent 调用本方法；
          * Wathe 会在 predicate 中统一扫描所有当前激活 profile，只有至少一个 profile 声明播放该声音时才启动。
          */
-        AmbienceUtil.registerBackgroundAmbience(new BackgroundAmbience(
+        // 首次进入世界也要先检查全场压制和激活的 profile，不能等声源启动后再静音。
+        BackgroundAmbienceApi.register(
                 sound,
                 player -> !isBackgroundSuppressed(player) && PsychoModeApi.shouldPlayBackgroundSound(player.getWorld(), sound),
                 intervalTicks
-        ));
+        );
     }
 
     /** 让其它全场音乐声明播放优先权。此规则不会暂停或结束服务端疯魔。 */

@@ -2,8 +2,6 @@ package dev.doctor4t.wathe.client;
 
 import com.google.common.collect.Maps;
 import dev.doctor4t.ratatouille.client.util.OptionLocker;
-import dev.doctor4t.ratatouille.client.util.ambience.AmbienceUtil;
-import dev.doctor4t.ratatouille.client.util.ambience.BackgroundAmbience;
 import dev.doctor4t.wathe.Wathe;
 import dev.doctor4t.wathe.WatheConfig;
 import dev.doctor4t.wathe.api.Role;
@@ -12,6 +10,7 @@ import dev.doctor4t.wathe.api.combat.GrenadeApi;
 import dev.doctor4t.wathe.api.client.inventory.InventoryPageState;
 import dev.doctor4t.wathe.api.client.invisibility.HeldItemInvisibilityApi;
 import dev.doctor4t.wathe.api.client.psycho.PsychoModeClientApi;
+import dev.doctor4t.wathe.api.client.sound.BackgroundAmbienceApi;
 import dev.doctor4t.wathe.api.bed.BedParticleRegistry;
 import dev.doctor4t.wathe.api.tray.TrayParticleRegistry;
 import dev.doctor4t.wathe.api.event.GameEvents;
@@ -273,8 +272,13 @@ public class WatheClient implements ClientModInitializer {
 
         // Ambience
         // 氛围
-        AmbienceUtil.registerBackgroundAmbience(new BackgroundAmbience(WatheSounds.AMBIENT_TRAIN_INSIDE, player -> isTrainMoving() && !Wathe.isSkyVisibleAdjacent(player), 20));
-        AmbienceUtil.registerBackgroundAmbience(new BackgroundAmbience(WatheSounds.AMBIENT_TRAIN_OUTSIDE, player -> isTrainMoving() && Wathe.isSkyVisibleAdjacent(player), 20));
+        // 环境音管理器可能早于下方的组件缓存回调执行。首刻直接查当前世界，避免旧列车状态串到新地图。
+        BackgroundAmbienceApi.register(WatheSounds.AMBIENT_TRAIN_INSIDE,
+                player -> isTrainMoving(GameWorldComponent.KEY.get(player.getWorld()), TrainWorldComponent.KEY.get(player.getWorld()))
+                        && !Wathe.isSkyVisibleAdjacent(player), 20);
+        BackgroundAmbienceApi.register(WatheSounds.AMBIENT_TRAIN_OUTSIDE,
+                player -> isTrainMoving(GameWorldComponent.KEY.get(player.getWorld()), TrainWorldComponent.KEY.get(player.getWorld()))
+                        && Wathe.isSkyVisibleAdjacent(player), 20);
 //        AmbienceUtil.registerBlockEntityAmbience(WatheBlockEntities.SPRINKLER, new BlockEntityAmbience(WatheSounds.BLOCK_SPRINKLER_RUN, 0.5f, blockEntity -> blockEntity instanceof SprinklerBlockEntity sprinklerBlockEntity && sprinklerBlockEntity.isPowered(), 20));
 
         // Caching components
@@ -519,6 +523,11 @@ public class WatheClient implements ClientModInitializer {
     }
 
     public static boolean isTrainMoving() {
+        return isTrainMoving(gameComponent, trainComponent);
+    }
+
+    // 环境音和已有视觉效果共用同一移动判定，静态图及零速列车仍不播放行驶声。
+    private static boolean isTrainMoving(GameWorldComponent gameComponent, TrainWorldComponent trainComponent) {
         return gameComponent != null
                 && gameComponent.getGameStatus() != GameWorldComponent.GameStatus.INACTIVE
                 && trainComponent != null

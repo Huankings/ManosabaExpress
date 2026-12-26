@@ -535,6 +535,12 @@ Wathe 的地图雾和扩展职业临时雾效统一走：
 - NoellesRoles 聚合入口是 `NoellesRolesRoundEndBootstrap`，具体规则放 `roles/<role>/*RoundEndHandler` 或 `modifiers/<modifier>/*RoundEndHandler`。不要要求玩家仍存活才迁移，避免死亡队友失去结算归属；条件应在词条清理前的快照生成时读取。
 - 生命周期随扩展已有组件/词条 reset；不为 resolver 建独立静态玩家缓存。涉及新运行态状态时评估时停回溯和两端同步，详细示例见 README 对应章节。
 
+## 客户端循环环境音与冷启动回归
+
+- 普通疯魔继续走 `PsychoModeClientApi.registerBackgroundAmbience`。其他条件循环音走 [BackgroundAmbienceApi](src/main/java/dev/doctor4t/wathe/api/client/sound/BackgroundAmbienceApi.java)。只有该封装内部直接调用 Ratatouille 的 `AmbienceUtil.registerBackgroundAmbience`。同一音轨只选一个入口，注册放在客户端初始化阶段。
+- Ratatouille 1.4.3 首次实例为空会绕过条件。保留首次创建前的检查，之后交回父类处理重启和渐变。升级依赖时重新核对 `tryStarting` 和断线行为。不要在首秒全局静音、延迟所有音乐或修改玩家音量。列车条件直接从传入玩家所在世界取组件，保持原有非 INACTIVE 且车速大于零的规则。
+- 在副本里先注册声音监听，再从全新 JVM 首次进单人和本地服务器。无人疯魔且静止时，检查前 100 个可操作 tick 及加载阶段的目标声音请求均为零。仅看下一刻音量或同进程重进会漏报。再测同曲去重、全场让位与恢复、跨维度、重连已有疯魔、资源重载、列车内外和欢迎公告。测试探针不能打进正式包。
+
 ## 疯魔模式 API
 
 扩展职业要接入疯魔机制时，优先使用 `dev.doctor4t.wathe.api.psycho`，不要再 mixin `PlayerPsychoComponent`、球棒命中音效、`psycho_drone` 背景音或疯魔皮肤渲染器。

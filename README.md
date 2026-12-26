@@ -1418,6 +1418,19 @@ NoellesRoles 灵媒在接管阶段返回灵媒职业和灵媒 UUID。原尸体�
 更新该 API 后，按 Wathe、HarpyModLoader、NoellesRoles 的顺序构建和传递非 sources jar，再验证相关下游扩展。
 
 
+## 首次进世界与循环环境音
+
+如果只在启动客户端后第一次进存档或服务器时听到短促的多曲叠音，先检查环境音的注册入口。Ratatouille 1.4.3 的 `BackgroundAmbience.tryStarting` 在声音实例为空时会跳过播放条件。它以音量系数 1 创建循环，到声音 tick 才按条件调整音量。断线后注册对象仍在，单纯重进容易漏掉问题。
+
+| 场景 | 客户端接入方式 |
+| --- | --- |
+| 普通疯魔和扩展职业 | 在 profile 指定 `backgroundSound(sound, true)`，客户端初始化调用 [PsychoModeClientApi.registerBackgroundAmbience](src/main/java/dev/doctor4t/wathe/api/client/psycho/PsychoModeClientApi.java)。保留按声音 ID 去重、活跃 profile 匹配和全场音乐让位。 |
+| 列车内外或有独立优先条件的循环音 | 初始化时调用一次 [BackgroundAmbienceApi.register(sound, condition, fadeTicks)](src/main/java/dev/doctor4t/wathe/api/client/sound/BackgroundAmbienceApi.java)。条件只读当前玩家和世界，渐变时长以游戏刻计。示例见 [WatheClient](src/main/java/dev/doctor4t/wathe/client/WatheClient.java)。 |
+
+两个入口都会在第一次创建声源前检查条件。条件暂不满足时保留注册，下一刻继续判断。切换世界时，列车音直接读取当前世界的对局状态和车速，避免沿用旧缓存。加入已有疯魔的对局时，收到有效状态后即可正常播放。
+
+复测要完全退出客户端再启动，在加载世界前监听声音请求。整合包副本中，无人疯魔、列车静止时首次进入的 7 条疯魔和 2 条列车音请求由 9 条降至 0 条。还需验证正常激活、音乐让位与恢复、列车内外切换和资源重载。详见 [疯魔背景音乐接入](README_PSYCHO_MODE_API.md#客户端背景音乐)。
+
 ## 可疾跑失明、疯魔音乐让位与延迟复活
 
 - 失明仍由服务端发放并同步。客户端用 `BlindnessSprintApi.registerRule(id, priority, rule)` 读取实际失明及其同步来源，自有失明可返回 `ALLOW`。同 ID 替换旧规则，高优先级先执行。`PASS` 继续判定，`BLOCK` 保留失明起跑限制。雾效、体力与其它起跑条件沿用原流程。

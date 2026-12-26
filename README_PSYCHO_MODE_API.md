@@ -24,6 +24,19 @@ PsychoModeApi.registerProfile(profile);
 Wathe 默认疯魔已经绑定 `WatheItems.PSYCHO_MODE`。扩展自定义疯魔如果使用自己的购买图标，应显式设置
 `cooldownItem`；完全没有物品冷却的自动触发型疯魔可以保持 `null`。
 
+## 客户端背景音乐
+
+注册 profile 时用 `backgroundSound(sound, true)` 指定曲目。同一个声音在客户端初始入口登记一次。以下示例使用 20 刻渐变。
+
+```java
+// 20 是渐入和渐出时长（游戏刻），无需延迟进世界或在每次发动时重新注册。
+PsychoModeClientApi.registerBackgroundAmbience(sound, 20);
+```
+
+Wathe 先判断全场音乐压制和当前世界玩家的活跃 profile，再允许首次创建循环。相同声音 ID 共用一条注册。全场音乐让位用 `registerBackgroundSuppression`，仅对特定曲目生效的条件不要注册成全局压制。
+
+需要独立控制单曲优先级时，可改用 `dev.doctor4t.wathe.api.client.sound.BackgroundAmbienceApi.register(sound, condition, fadeTicks)`。此入口负责首次播放保护和当前玩家校验，调用方负责只注册一次，并在条件中显式组合优先级及 `PsychoModeApi.shouldPlayBackgroundSound(player.getWorld(), sound)`。不要同时使用两个入口注册同一条音乐。直接使用 Ratatouille 1.4.3 会在首次进入世界时绕过播放条件。
+
 ## 启动、结束、加时和增加护盾
 
 - `PsychoModeApi.start(player, profileId)`：启动 profile。
