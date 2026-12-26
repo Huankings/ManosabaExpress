@@ -32,6 +32,7 @@
   },
   "client": [
     "client.AbstractClientPlayerEntityMixin",
+    "client.HandcraftedBlockStatesMixin",
 
     "client.EntityRendererDispatchMixin",
     "client.GameRendererMixin",

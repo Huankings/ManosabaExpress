@@ -12,6 +12,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.DownloadingTerrainScreen;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.SplashOverlay;
 import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.LevelLoadingScreen;
@@ -28,6 +29,7 @@ import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
@@ -41,6 +43,8 @@ final class MenuLifecycleMixin {
 
     @Mixin(MinecraftClient.class)
     abstract static class Client {
+        // 只在首次资源加载时给游戏线程留出时间。玩家如果设置了更低的上限，继续使用较低值。
+        @Unique private static final int WATHE_STARTUP_FPS = 90;
         @Shadow public Screen currentScreen;
 
         @Inject(method = "setScreen", at = @At("HEAD"))
@@ -54,7 +58,11 @@ final class MenuLifecycleMixin {
         private void wathe$respectMenuFrameLimit(CallbackInfoReturnable<Integer> cir) {
             MinecraftClient client = (MinecraftClient) (Object) this;
             if (MenuTheme.usesMenuFrameLimit(client)) {
-                cir.setReturnValue(client.getWindow().getFramerateLimit());
+                int limit = client.getWindow().getFramerateLimit();
+                // 原版的 260 档实际表示不限帧。在首启时无意义地提交数千帧会和模型解析、烘焙争用资源。
+                // 加载回调完成就恢复玩家设置，等待确认、标题动画、局内重载与后台窗口都沿用既有策略。
+                cir.setReturnValue(!client.isFinishedLoading() && client.getOverlay() instanceof SplashOverlay
+                        ? Math.min(limit, WATHE_STARTUP_FPS) : limit);
             }
         }
     }

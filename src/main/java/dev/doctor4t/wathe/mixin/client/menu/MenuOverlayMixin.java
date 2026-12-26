@@ -7,6 +7,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.SplashOverlay;
+import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Final;
@@ -26,6 +27,7 @@ abstract class MenuOverlayMixin {
 
     @Unique private static boolean wathe$initialSplashRendered;
     @Unique private boolean wathe$startup;
+    @Unique private boolean wathe$startupSucceeded;
     @Unique private double wathe$started = Double.NaN;
 
     @Inject(method = "render", at = @At("HEAD"))
@@ -67,8 +69,25 @@ abstract class MenuOverlayMixin {
         ci.cancel();
     }
 
+    // 1.21.1 的第一个 accept 接收 Optional.empty()，第二个处理异常。必须在成功回调正常返回后
+    // 才做标记。原版失败路径也会写 reloadCompleteTime，单靠完成时间会误收起故障回退界面。
+    // 其它模组若替换了这处回调，放弃快速收尾，继续使用原版的移除时机。
+    @Inject(method = "render", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Ljava/util/function/Consumer;accept(Ljava/lang/Object;)V", shift = At.Shift.AFTER), require = 0)
+    private void wathe$recordStartupSuccess(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        wathe$startupSucceeded = wathe$startup;
+    }
+
     @Inject(method = "render", at = @At("TAIL"))
     private void wathe$drawLoadingTheme(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        // 到达这里后，原版已完成异常检查、加载回调以及 Screen.init。首启的品牌淡出被主题完全遮住，
+        // 无需再等待两秒。只移除自己的遮罩，复用下方同帧绘制就绪提示的分支，不替玩家确认。
+        // 快速进服、首次辅助功能设置、第三方替换页面以及失败时新装上的遮罩仍由原版掌管。
+        if (wathe$startupSucceeded && reloadCompleteTime >= 0 && client.isFinishedLoading()
+                && client.getOverlay() == (Object) this && client.currentScreen != null
+                && client.currentScreen.getClass() == TitleScreen.class) {
+            client.setOverlay(null);
+        }
         // 原版仍负责进度、成功/失败回调和回收。用当前帧时间给这一轮重载独立计时。
         double now = MenuTheme.frameTime();
         double finishing = reloadCompleteTime < 0 || now - reloadCompleteTime < 1640

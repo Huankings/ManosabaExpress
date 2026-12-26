@@ -221,10 +221,8 @@ public class WatheClient implements ClientModInitializer {
                 WatheBlocks.RHOMBUS_HULL_GLASS
         );
 
-        // Custom block models
-        // 自定义方块模型
-        CustomModelProvider customModelProvider = new CustomModelProvider();
-        ModelLoadingPlugin.register(customModelProvider);
+        // 本体没有需要替换的方块模型。注册空的 CustomModelProvider 会让整包每次加载模型时
+        // 都经过一次无效查询。保留下方公开的 provider 类供扩展按需实例化，匕首仍由独立插件处理。
 
         // Block Entity Renderers
         // 方块实体渲染

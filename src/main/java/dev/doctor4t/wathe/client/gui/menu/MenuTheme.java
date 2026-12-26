@@ -278,8 +278,11 @@ public final class MenuTheme {
     public static void beginFrame(MinecraftClient client) {
         // 只在实际渲染一帧时采样。位姿、滚动、色带与离场共用这个时刻，与 20 Hz 游戏 tick 解耦。
         currentFrame = animationTime();
-        if (client.world != null || (bootExitAt >= 0 && client.getOverlay() == null && bootElapsed() >= bootDuration())) {
+        if (!bootAccepted && (client.world != null
+                || (bootExitAt >= 0 && client.getOverlay() == null && bootElapsed() >= bootDuration()))) {
             bootAccepted = true;
+            // 首启离场后不再绘制这三行。释放排版缓存，不影响其它界面仍在使用的字形纹理。
+            MenuArt.clearBootLines();
         }
     }
 

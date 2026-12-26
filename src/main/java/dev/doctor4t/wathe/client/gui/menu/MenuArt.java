@@ -293,14 +293,14 @@ public final class MenuArt {
         scalePan(context, center - width * .287F, top + size * .94F - rise, ornamentSize, time, false, alpha);
         scalePan(context, center + width * .287F, top + size * .94F - rise, ornamentSize, time, true, alpha);
         spark(context, center, top + size, size * 4.4F, opacity(0x51D04C83, alpha));
-        letters(context, bootText("first", "魔法少女的", "Magical Girl"), center, top, size * .48F, time, exit, top + size * 3,
+        letters(context, 0, bootText("first", "魔法少女的", "Magical Girl"), center, top, size * .48F, time, exit, top + size * 3,
                 17, size * .11F, opacity(0xFFEFC0CD, alpha));
-        letters(context, bootText("second", "魔女岛谋杀案", "Witch Island Murder"), center, top + size * .78F, size, time + 170,
+        letters(context, 1, bootText("second", "魔女岛谋杀案", "Witch Island Murder"), center, top + size * .78F, size, time + 170,
                 exit, top + size * 4, 17, size * .04F, opacity(0xFFFFF1F1, alpha));
         diamond(context, center, height * .773F + drop, size * .40F, opacity(0xEDFFC0D7, alpha));
         String prompt = ready ? bootText("enter", "点击鼠标或按 Enter 进入游戏", "Click or press Enter to continue")
                 : bootText("loading", "正在加载中…", "Loading…");
-        letters(context, prompt, center, height * .805F,
+        letters(context, 2, prompt, center, height * .805F,
                 MathHelper.clamp(width * .025F, 8.5F, 15), time, exit, -height * .26F - 24,
                 20, .42F, opacity(0xFFF1CAD8, alpha));
         props(context, width, height, time, exit, alpha);
@@ -363,24 +363,47 @@ public final class MenuArt {
         }
     }
 
-    private static void letters(DrawContext context, String text, float center, float y, float fontSize,
+    // 首启仅有两行标题和一行提示。按行缓存拆好的 Unicode 码点与测量结果，不持有纹理或渲染上下文。
+    // 文案由语言系统实时提供，回退文案切换、加载完成、窗口缩放和性能档变化都会重新匹配。
+    // 屏幕中心与逐字动画仍逐帧计算，窗口变化但字号相同时也能正确居中。
+    private static final BootLine[] BOOT_LINES = new BootLine[3];
+
+    private record BootLine(String text, float size, float tracking, boolean lowDetail,
+                            String[] glyphs, float[] advances, float width) {
+        static BootLine measure(String text, float size, float tracking, boolean lowDetail) {
+            String[] glyphs = text.codePoints().mapToObj(Character::toString).toArray(String[]::new);
+            float[] advances = new float[glyphs.length];
+            float width = Math.max(0, glyphs.length - 1) * tracking;
+            for (int i = 0; i < glyphs.length; i++) {
+                advances[i] = Math.max(0, MenuFonts.width(glyphs[i], size, true, true) - 1.0F);
+                width += advances[i];
+            }
+            return new BootLine(text, size, tracking, lowDetail, glyphs, advances, width);
+        }
+    }
+
+    static void clearBootLines() {
+        java.util.Arrays.fill(BOOT_LINES, null);
+    }
+
+    private static void letters(DrawContext context, int row, String text, float center, float y, float fontSize,
                                 double elapsed, double exit, float distance, int stagger, float tracking, int color) {
         boolean reduced = MenuTheme.preferences().reducedMotion;
         if (reduced || text.length() > 36) {
             drawLabel(context, text, center, y, context.getScaledWindowWidth() - 10, fontSize, true, true, color, 1);
             return;
         }
-        // 按字形计宽并保存小数位移。逐字变换不影响画面外的首启键盘语义。
-        int[] points = text.codePoints().toArray();
-        float total = Math.max(0, points.length - 1) * tracking;
-        for (int point : points) {
-            total += Math.max(0, MenuFonts.width(Character.toString(point), fontSize, true, true) - 1.0F);
+        BootLine line = BOOT_LINES[row];
+        boolean lowDetail = MenuTheme.lowDetail();
+        if (line == null || !line.text.equals(text) || line.size != fontSize
+                || line.tracking != tracking || line.lowDetail != lowDetail) {
+            BOOT_LINES[row] = line = BootLine.measure(text, fontSize, tracking, lowDetail);
         }
-        float x = center - total / 2;
+        float x = center - line.width / 2;
         MatrixStack stack = context.getMatrices();
-        for (int i = 0; i < points.length; i++) {
-            String glyph = Character.toString(points[i]);
-            float advance = Math.max(0, MenuFonts.width(glyph, fontSize, true, true) - 1.0F);
+        for (int i = 0; i < line.glyphs.length; i++) {
+            String glyph = line.glyphs[i];
+            float advance = line.advances[i];
             float time = (float) (elapsed / (820 + i * 9)) + i * 1.67F;
             float hover = MathHelper.sin(time) * .9F;
             float lift = exit < 0 ? 0 : smooth(clampProgress(exit - Math.min(i * stagger, 225), 405)) * distance;

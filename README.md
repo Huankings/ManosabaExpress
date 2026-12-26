@@ -79,6 +79,8 @@ Wathe 是一个基于 **Minecraft 1.21.1 + Fabric** 的列车狼人杀 / 社交�
 
 ## 启动初始化流程
 
+排查客户端启动速度时，先查 [隔离测试实例与复跑入口](README_BOOT_TEST_INSTANCES.md) 和 [首启优化、计时口径与实测结果](README_BOOT_OPTIMIZATION.md)。前者区分本地联调与自动更新副本，后者记录点击 PCL 到首次允许按 Enter、到主菜单可操作的对照时间。
+
 `Wathe.onInitialize()` 是服务端和通用逻辑的总入口，主要做这些事：
 
 1. 初始化 `GameConstants`，载入对局时长、任务、商店、冷却、金钱等常量。
