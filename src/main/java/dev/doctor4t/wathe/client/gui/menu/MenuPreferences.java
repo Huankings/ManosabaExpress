@@ -20,6 +20,10 @@ final class MenuPreferences {
 
     boolean lowDetail;
     boolean reducedMotion;
+    // 首次启动和旧版配置缺少此字段时，均默认完整播放进出场动画。Gson 先调用无参构造，
+    // 因而缺少键时会保留 true。若玩家明确关闭，文件中的 false 会覆盖初值，不能在读取后强行改回。
+    // 减少动态只约束本次播放，不覆盖这项选择，也不参与握手、读盘或保存。
+    boolean completeTransitions = true;
     int music = 45;
     int lastMusic = 45;
     private transient long saveAt;

@@ -73,6 +73,14 @@ public final class MenuWorldUi {
 
     public static boolean drawWorldScrollbar(EntryListWidget<?> list, DrawContext context, Identifier texture,
                                               int x, int y, int width, int height) {
+        if (MenuTheme.expressControls() && MenuTheme.decoratesList(list)) {
+            // 选服及存档列表的轨道仍占据原来的 6px 热区，只收窄可见的金色滑块。
+            ExpressDraw g = new ExpressDraw(context, context.getScaledWindowWidth(), context.getScaledWindowHeight());
+            boolean rail = texture.getPath().equals("widget/scroller_background");
+            if (MenuTheme.travelRows(list)) g.fade(ExpressDraw.silk(ExpressMotion.panel(),.52,1));
+            g.rect(x + width*.5 - (rail?.48:1.06),y,rail?.96:2.12,height,rail?0xAA6E4356:0xFFC98D7B);
+            return true;
+        }
         if (!MenuTheme.drawingWorldControls() || !MenuTheme.decoratesList(list)) {
             return false;
         }

@@ -130,6 +130,8 @@ public class WatheClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        // 自动更新沿用相同文件名和版本号。用这一行辨认客户端实际载入的构建，不接触存档或配置。
+        Wathe.LOGGER.info("[WatheSave/B] client 1230-B");
         // 加载 config
         WatheConfig.init(Wathe.MOD_ID, WatheConfig.class);
         // 菜单偏好只在客户端加载，独立于会改动局内渲染距离的 WatheConfig。

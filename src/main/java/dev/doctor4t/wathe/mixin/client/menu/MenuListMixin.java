@@ -144,7 +144,8 @@ abstract class MenuListMixin implements MenuPackMotion.Rows {
                 continue;
             }
             int original = i * itemHeight;
-            float previousY = previous.getOrDefault(identity, original + (previous.isEmpty() ? 5F : 13F));
+            // 名册首次展开已有逐行错峰。只在后续真实换序时复用原滑动补位，避免首屏双重位移。
+            float previousY = previous.getOrDefault(identity, original + (previous.isEmpty() ? (MenuTheme.travelRows(list)?0:5F) : 13F));
             wathe$rowOffsets[i] = MathHelper.clamp(previousY - original, -itemHeight * 4, itemHeight * 4);
             if (!previous.isEmpty() && Math.abs(wathe$rowOffsets[i]) > .5F && (wathe$frontRow < 0 || entry == selected)) {
                 wathe$frontRow = i;
@@ -156,8 +157,9 @@ abstract class MenuListMixin implements MenuPackMotion.Rows {
 
     @Unique
     private float wathe$rowOffset(int index) {
-        return wathe$rowOffsets == null || index >= wathe$rowOffsets.length ? 0
+        float offset=wathe$rowOffsets == null || index >= wathe$rowOffsets.length ? 0
                 : wathe$rowOffsets[index] * wathe$rowFraction;
+        return offset+MenuTheme.rowDrop((EntryListWidget<?>) (Object) this,index);
     }
 
     @Unique
@@ -200,12 +202,12 @@ abstract class MenuListMixin implements MenuPackMotion.Rows {
     private void wathe$hitVisualRow(double mouseX, double mouseY, CallbackInfoReturnable<Object> cir) {
         var list = (EntryListWidget<?>) (Object) this;
         double scroll = getScrollAmount();
-        if (!MenuTheme.decoratesList(list) || ((wathe$rowOffsets == null || wathe$rowFraction <= 0)
+        if (!MenuTheme.decoratesList(list) || (!MenuTheme.movingRows(list) && (wathe$rowOffsets == null || wathe$rowFraction <= 0)
                 && scroll == (int) scroll && !MenuPackMotion.hasFlyingRows(list))) {
             return;
         }
         int index = wathe$findVisualRow(list, mouseX, mouseY);
-        cir.setReturnValue(index < 0 ? null : list.children().get(index));
+        cir.setReturnValue(index < 0 || MenuTheme.rowOpacity(list,index)<.32F ? null : list.children().get(index));
     }
 
     @Unique
@@ -282,6 +284,8 @@ abstract class MenuListMixin implements MenuPackMotion.Rows {
         if (MenuPackMotion.isFlying(list, list.children().get(index))) {
             return; // 目标位留在布局里，画面只由跨栏动画绘制一次。
         }
+        float opacity=MenuTheme.rowOpacity(list,index);
+        if (opacity<.01F) return;
         float offset = wathe$fractionalOffset(index);
         // 原版条目仍接受整数行坐标。矩阵补上小数位移，图标与文字跟随卡片，列表裁剪和排序逻辑继续使用原版。
         context.getMatrices().push();
@@ -290,8 +294,16 @@ abstract class MenuListMixin implements MenuPackMotion.Rows {
             if (wathe$isFrontRowMoving()) {
                 context.draw(); // 稳定跨卡片的文字、图标和底板批次顺序，交叉时不会把另一行文字叠进来。
             }
+            if (MenuTheme.scanningRow(list,context,index,y,height)) return;
             MenuTheme.row(list, context, index, x, y, width, height);
             original.call(context, mouseX, MathHelper.floor(mouseY - offset), delta, index, x, y, width, height);
+            if (opacity<.995F) {
+                // 很多第三方图标和状态文本忽略控件 alpha。仅在过渡的几帧内用同色薄幕显影，
+                // 不全局改 ShaderColor，不覆盖作用域之外的滚动条，也不替换真实条目的 render 方法。
+                context.draw();
+                context.fill(x-9,y,x+width,y+height,Math.round(255*(1-opacity))<<24 | 0x1E1024);
+                context.draw();
+            }
         } finally {
             context.getMatrices().pop();
         }

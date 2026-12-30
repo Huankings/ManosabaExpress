@@ -1,4 +1,17 @@
 {
+	"menu.trial.paper": { "sounds": ["wathe:menu/trial/paper"] },
+	"menu.trial.stamp": { "sounds": ["wathe:menu/trial/stamp"] },
+	"menu.trial.tear": { "sounds": ["wathe:menu/trial/tear"] },
+	"menu.trial.clue": { "sounds": ["wathe:menu/trial/clue"] },
+	"menu.trial.snap": { "sounds": ["wathe:menu/trial/snap"] },
+	"menu.trial.bell": { "sounds": ["wathe:menu/trial/bell"] },
+	"menu.trial.wings": { "sounds": ["wathe:menu/trial/wings"] },
+	"menu.trial.ring": { "sounds": ["wathe:menu/trial/ring"] },
+	"menu.trial.tick": { "sounds": ["wathe:menu/trial/tick"] },
+	"menu.trial.sheet": { "sounds": ["wathe:menu/trial/sheet"] },
+	"menu.trial.leaf": { "sounds": ["wathe:menu/trial/leaf"] },
+	"menu.trial.gather": { "sounds": ["wathe:menu/trial/gather"] },
+	"menu.trial.closebook": { "sounds": ["wathe:menu/trial/closebook"] },
 	"menu.theme": {
 		"sounds": [
 			{ "name": "wathe:menu/theme", "stream": true }

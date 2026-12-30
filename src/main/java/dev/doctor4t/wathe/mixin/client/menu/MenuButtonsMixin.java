@@ -45,6 +45,7 @@ final class MenuButtonsMixin {
                                                    Operation<Void> original) {
             var widget = (ClickableWidget) (Object) this;
             MenuTheme.Pose pose = MenuTheme.prepareWidget(widget, context, mouseX, mouseY);
+            if (MenuTheme.widgetOpacity(widget)<.016F) return;
             if (pose == MenuTheme.Pose.IDENTITY) {
                 original.call(context, mouseX, mouseY, tickDelta);
                 return;
@@ -67,7 +68,7 @@ final class MenuButtonsMixin {
         @Inject(method = "isMouseOver", at = @At("HEAD"), cancellable = true)
         private void wathe$hitVisualPosition(double mouseX, double mouseY, CallbackInfoReturnable<Boolean> cir) {
             var widget = (ClickableWidget) (Object) this;
-            if (MenuWorldTabs.offset(widget) != 0) {
+            if (MenuWorldTabs.offset(widget) != 0 || MenuTheme.widgetOpacity(widget)<.32F) {
                 cir.setReturnValue(false);
                 return;
             }
@@ -80,7 +81,7 @@ final class MenuButtonsMixin {
         @WrapOperation(method = "mouseClicked", at = @At(value = "INVOKE",
                 target = "Lnet/minecraft/client/gui/widget/ClickableWidget;clicked(DD)Z"))
         private boolean wathe$clickVisualPosition(ClickableWidget widget, double mouseX, double mouseY, Operation<Boolean> original) {
-            if (MenuWorldTabs.offset(widget) != 0) {
+            if (MenuWorldTabs.offset(widget) != 0 || MenuTheme.widgetOpacity(widget)<.32F) {
                 return false;
             }
             MenuTheme.Pose pose = MenuTheme.pose(widget);

@@ -4,9 +4,11 @@ import dev.doctor4t.wathe.WatheConfig;
 import dev.doctor4t.wathe.WatheConfig.MoodWarningMode;
 import dev.doctor4t.wathe.WatheConfig.PotionHudBackground;
 import dev.doctor4t.wathe.WatheConfig.StaminaHudMode;
+import dev.doctor4t.wathe.client.gui.menu.MenuTheme;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.option.AccessibilityOptionsScreen;
 import net.minecraft.client.gui.screen.option.GameOptionsScreen;
+import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.client.gui.widget.CyclingButtonWidget;
 import net.minecraft.client.option.GameOptions;
 import net.minecraft.text.Text;
@@ -57,6 +59,13 @@ public abstract class AccessibilityOptionsScreenMixin extends GameOptionsScreen 
                 .build(0, 0, this.body.getRowWidth(), 20, Text.empty(),
                         (button, mode) -> WatheConfig.setPotionHudBackground(mode));
         this.body.addWidgetEntry(potionBackground, null);
+
+        // 加入原版选项列表，沿用滚动、焦点和读屏。此项仅在客户端生效，游戏中修改只影响下一次交接。
+        var transition = CyclingButtonWidget.onOffBuilder(MenuTheme.completeTransitions())
+                .tooltip(value -> Tooltip.of(Text.translatable("wathe.menu.transition.tooltip")))
+                .build(0, 0, this.body.getRowWidth(), 20, Text.translatable("wathe.menu.transition"),
+                        (button, enabled) -> MenuTheme.setCompleteTransitions(enabled));
+        this.body.addWidgetEntry(transition, null);
     }
 
     @Override

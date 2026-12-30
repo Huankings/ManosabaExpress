@@ -79,7 +79,9 @@ Wathe 是一个基于 **Minecraft 1.21.1 + Fabric** 的列车狼人杀 / 社交�
 
 ## 启动初始化流程
 
-排查客户端启动速度时，先查 [隔离测试实例与复跑入口](README_BOOT_TEST_INSTANCES.md) 和 [首启优化、计时口径与实测结果](README_BOOT_OPTIMIZATION.md)。前者区分本地联调与自动更新副本，后者记录点击 PCL 到首次允许按 Enter、到主菜单可操作的对照时间。
+排查客户端启动速度时，先查 [隔离测试实例与复跑入口](README_BOOT_TEST_INSTANCES.md) 和 [启动优化、实测与回退](README_BOOT_OPTIMIZATION.md)。12 月 29 日的 A、B 两版使用相同的 Manosaba Express V2.1.2 界面。A 保留验收时的 Wathe 和 Fabric Loader 0.17.2，B 使用本轮 Wathe 和 Loader 0.18.4。平时开发仍用「Wathe-本地联调」。
+
+客户端在原版初始化期间并行执行 DataSync 的一次连通性检查，保留真实结果和原来的离线处理。家具使用单次烘焙内的面复用和选中轮廓候选索引。版本判断和单项回退开关见 [TmmMixinPlugin](src/main/java/dev/doctor4t/wathe/mixin/TmmMixinPlugin.java)。没有修改开局判定、支持者资格、登录协议、材质分辨率或进服转场。
 
 `Wathe.onInitialize()` 是服务端和通用逻辑的总入口，主要做这些事：
 
@@ -100,14 +102,23 @@ Wathe 是一个基于 **Minecraft 1.21.1 + Fabric** 的列车狼人杀 / 社交�
 
 Manosaba Express 菜单由 `WatheClient#onInitializeClient` 调用 `MenuTheme.register()` 注册。`MenuTheme.Kind.of` 决定接入主题的屏幕，`MenuLifecycleMixin.WorldReveal` 在 `GameRenderer#render` 中采样单调时钟，每帧更新位姿。按钮回调、输入框、列表选择、存档和联网仍由 Minecraft 或对应模组处理。客户端注入点登记在 [wathe.mixins.json](src/main/resources/wathe.mixins.json) 的 `client` 列表。
 
+当前前台对应 [Manosaba Express V2.2.1「月蚀与归途」](<D:/ai工作需求/mc游戏界面设计网页化/Manosaba-Express-V2.2/index.html>)。首启中文标题与主菜单英文双行字标采用已确认的艺术字。菜单标签、卷宗文字和运行时状态由当前 `TextRenderer` 测宽与绘制，支持 Modern UI 和原版字体。网页中的模拟服务器、车厢、审片工具和时间轴仅供设计预览。
+
+**选项 → 辅助功能设置 → 完整播放进出场动画**，也可从主菜单下方的人形图标进入，滚到末尾即可找到。**默认开启**。界面用实际画出的帧补完剩余动作，再露出世界或名册。手动关闭后保留选择。世界已就绪时可按空格跳过。加载、联网、存盘和游戏计时照常运行。
+
 | 页面或问题 | 定位入口 |
 | --- | --- |
-| 首启、语言键闪现、加载粒子或旧背景闪现 | [MenuOverlayMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuOverlayMixin.java) 接入 `SplashOverlay`，[MenuArt](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuArt.java) 负责首启文案回退和全屏加载画面。[MenuGalaxyParticles](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuGalaxyParticles.java) 绘制正面顺时针星系、弧形拖尾和独立散射。首启就绪后继续旋转，鼠标左键或 Enter 确认后由 [MenuTheme](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuTheme.java) 和 [MenuTitleScreenMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuTitleScreenMixin.java) 接续退场。重载与进出世界随转场自动散开，减少动态时使用静态星点和淡出。 |
-| 主界面按钮排布和返回动效 | [MenuTitleLayout](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuTitleLayout.java) 移除 `menu.online`（Minecraft Realms），同步调整视觉和 Tab 顺序为多人游戏在前、单人游戏在后，模组及底部工具按剩余行补位。[MenuTheme](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuTheme.java) 的 `screenChanging`、`Page.layout` 与 `audioPanelPose` 管理从子页返回时的位姿。菜单外观从上方进场，音乐面板、滑块、静音键和 `title.credits` 从下方进场，共用约 380 ms 的减速曲线。逐字标题与天平在 `MenuArt.title`。 |
+| 首启与等待确认 | [MenuOverlayMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuOverlayMixin.java) 读取原版进度，[ExpressMoon](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressMoon.java) 绘制月环、十三星位、进度读数与引路蝶。[ExpressScene](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressScene.java) 接续艺术字和天平。左键、Enter 或小键盘 Enter 解封一次，空格不进入。普通资源重载与局内传送沿用 [MenuGalaxyParticles](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuGalaxyParticles.java)。 |
+| 首启、标题与名册往返 | [ExpressMotion](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressMotion.java) 从确认开始约 842 毫秒展开，在标题和名册间按点击时刻起步。星盘进场 680 毫秒、返回 568 毫秒，两程各在前 25% 的有效时间移动约 60.5%。快速反向接续当前速度和位置。减少动态只在固定构图间淡化。 |
+| 星轨与蝴蝶 | [ExpressRailway](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressRailway.java) 用弧长定位前后轮架，[ExpressTrain](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressTrain.java) 投影锅炉、车顶、车钩和连杆。双弧每圈 21.8 秒。前景蝶按照整列车经过的时段绕行，提前约 3.6 秒偏航，尾车离开后约 4.5 秒飞回。关节与振翅相位见 [ExpressWings](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressWings.java)。 |
+| 主界面按钮排布和返回动效 | [MenuTitleLayout](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuTitleLayout.java) 移除 `menu.online`（Minecraft Realms），同步调整视觉和 Tab 顺序为多人游戏在前、单人游戏在后，模组及底部工具按剩余行补位。[MenuTheme](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuTheme.java) 的 `screenChanging`、`Page.layout` 与 `audioPanelPose` 管理从子页返回时的位姿。菜单外观和全屏入口从上方进场，音乐面板、滑块、静音键和 `title.credits` 从下方进场，共用约 380 ms 的减速曲线。现有模组按钮、语言、辅助功能、静音和版权链接保持原生回调。 |
 | 暂停菜单、选项、按钮悬停和滑块 | [MenuTheme](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuTheme.java) 的 `Page.layout` 驱动 Esc 标题和按钮的四角进退场。选项从父页打开时四角进场，`MenuLifecycleMixin.Options` 在返回父页时触发退场，子页往返沿用即时切换。[MenuButtonsMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuButtonsMixin.java) 接入真实渲染和命中，`MenuFonts.buttonLabel` 按字形块改变间距，`MenuSliderStyle` 统一滑轨和滑块。 |
 | 创建世界、难度锁、局域网、统计信息和进度 | [MenuWorldScreensMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuWorldScreensMixin.java) 与 [MenuWorldUi](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuWorldUi.java) 处理专用控件和进度窗体。[MenuWorldTabs](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuWorldTabs.java) 驱动「游戏 / 世界 / 更多」从屏幕外横向错峰切换。同排控件保持间距，原版 `TabManager` 保存输入与选项状态。主题同样覆盖游戏规则、实验性内容、数据包、世界自定义和预设子页。 |
 | 生成前准备、读取存档、保存退出和确认框 | [MenuScreenMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuScreenMixin.java) 与 `MenuTheme.isWorldPreparation` 接管指定的 `MessageScreen`，强制绘制的第一帧即显示完整状态。[MenuConfirmationMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuConfirmationMixin.java) 处理删除服务器、删除世界、锁定难度及数据包验证失败的确认页。 |
-| 服务器、存档和资源包列表 | [MenuListMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuListMixin.java) 处理卡片、选中状态、滚动和同栏换序，[MenuListIconMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuListIconMixin.java) 处理预览图留白，[MenuPackColumnsMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuPackColumnsMixin.java) 适配资源包窄窗口双栏。[MenuPackMotion](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuPackMotion.java) 按资源包 ID 配对，处理两栏启用、移除和快速回切。 |
+| 服务器名册与存档卷宗 | [ExpressArchive](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressArchive.java) 按原生列表布置操作栏、搜索框、切角卡片、选中蝶印和金线。[MenuListMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuListMixin.java) 统一绘制与点击位置。[MenuListIconMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuListIconMixin.java) 保留服务器图标、原生排序、带格式的 MOTD、在线人数与 No Chat Reports。缺省图标使用火漆印，短描述旁补真实延迟。存档副标题根据空间切换单栏或双栏。 |
+| 资源包列表 | [MenuPackColumnsMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuPackColumnsMixin.java) 适配资源包窄窗口双栏。[MenuPackMotion](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuPackMotion.java) 按资源包 ID 配对，处理两栏启用、移除和快速回切。 |
+| 归档和退庭 | [ExpressReturn](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressReturn.java) 区分暂停页预览、实际退出和目标页恢复。[ExpressReturnArt](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressReturnArt.java) 独立投影封面和内页，合册后由火漆飞向真实选中行。单人用夜紫，联机用酒红。 |
+| 传唤、质证、蝶群揭幕 | [ExpressJourney](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressJourney.java) 连接实际加载屏幕。[ExpressDossier](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressDossier.java) 绘制卷宗和红线，[ExpressCourt](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressCourt.java) 按序点亮十三席，[ExpressTrialArt](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressTrialArt.java) 计算主蝶轨迹和斜向揭幕。联网时的烛火计数仅描述画面，单人建图显示原版百分比。 |
 | 连接、进入或退出世界、资源包重载失败 | [MenuLifecycleMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuLifecycleMixin.java) 和 [MenuNavigation](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuNavigation.java) 管理加载画面和原列表的选择、搜索、滚动与焦点恢复。[MenuPackReloadMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/MenuPackReloadMixin.java) 在手动应用资源包失败时恢复上次可用的资源包顺序，回退成功后重开资源包列表。 |
 
 ### 菜单配置与资源
@@ -115,6 +126,36 @@ Manosaba Express 菜单由 `WatheClient#onInitializeClient` 调用 `MenuTheme.re
 - 主界面和原版选项中的「菜单外观」打开 [MenuOptionsScreen](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuOptionsScreen.java)。[MenuPreferences](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuPreferences.java) 将菜单性能、减少动态、音乐音量和上次非零音量存到实例的 `config/wathe-menu.json`。默认性能档为「标准」，减少动态关闭，音乐音量为 45%。「低配」降低菜单粒子、蝴蝶等二维效果开销，「减少动态」控制飞行和持续动画。
 - [MenuAudio](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuAudio.java) 使用 `wathe:menu.theme` 循环播放主界面一侧的音乐。替换曲目时可在资源包中覆盖 `assets/wathe/sounds/menu/theme.ogg`，或更新源码中的 [theme.ogg](src/main/resources/assets/wathe/sounds/menu/theme.ogg)。流式条目在 [sounds.json](src/main/resources/assets/wathe/sounds.json) 的 `menu.theme`，实际音量由菜单滑块和原版主音量共同决定。
 - [MenuCanvas](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuCanvas.java) 注册 `menu_surface` 和 `menu_sprite` 着色器。圆角、边线和贴图绘制分别从 [shaders/core](src/main/resources/assets/wathe/shaders/core) 和 [textures/gui/menu](src/main/resources/assets/wathe/textures/gui/menu) 定位。菜单翻译使用 `wathe.menu.*`。中文在 [zh_cn.json](src/main/resources/assets/wathe/lang/zh_cn.json)，英文维护 [WatheLangGen](src/main/java/dev/doctor4t/wathe/datagen/WatheLangGen.java) 与 [生成的 en_us.json](src/main/generated/assets/wathe/lang/en_us.json)。
+
+- [辅助功能设置](src/main/java/dev/doctor4t/wathe/mixin/client/ui/AccessibilityOptionsScreenMixin.java) 使用原版列表、按钮与读屏，`completeTransitions` 写入同一个 `config/wathe-menu.json`。新实例或旧文件缺少该字段时按 `true` 读取，已保存的 `false` 继续生效。菜单外观中的「减少动态」优先，保留开关选择。
+- [13 种短拟音](src/main/resources/assets/wathe/sounds/menu/trial) 采用 `menu.trial.*`，首启、选行、翻页和合册与进服共用主音量和菜单音量。菜单原曲和局内声音保持原设置。
+- [ExpressSprite](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressSprite.java) 与 [16 张图集](src/main/resources/assets/wathe/textures/gui/menu/express) 配套。重制时参见 [基础图集](tools/menu-v212/README.md) 和 [月蚀与归途](tools/menu-v221/README.md)。日常构建无需 Node、浏览器、外置字体或网页文件。
+
+### 进服交接与回归
+
+连接、读档、临时 `ProgressScreen` 和地形页共享一次传唤。原生取消按钮仍可使用。只有真实世界帧已提交才揭幕，长连接在展翼处等待。两种模式都不阻塞渲染线程或延迟网络回调。
+
+**证词与物证**由 [ExpressClues](src/main/java/dev/doctor4t/wathe/client/gui/menu/ExpressClues.java) 成对抽取。单人和多人共用 13 组短案，同一客户端内每轮打乱顺序，全部出现后再洗牌，连续两次不会重复。首次绘出纸签时才取一组，切换加载页和世界首帧续播时沿用。纸签出现前就取消、跳过或走快连省略质证，不会消耗一组。重启客户端重新洗牌。服务器名和存档名只影响抬头、入席提示和原有庭审灯色。
+
+| 偏好 | 进入世界 | 主动退出 |
+| --- | --- | --- |
+| 关闭 | 沿用快连和原版加载节奏。世界首帧后将余下动作压缩到约 1.11～1.30 秒。 | 按正常回调返回列表，短合册和收尾可被操作打断。 |
+| 开启，默认 | 传唤、十三席、蝶群共 8.40 秒有效动画时间，含加载期间已显示的部分。每帧最多推进 50 毫秒，阻塞之后接上最后一帧。 | 合册和落印共 1.24 秒有效时间。第 0.66 秒仍在保存或断开时等待，目标页恢复后继续。 |
+| 减少动态 | 静态构图、短淡出，省略拟音与飞行。 | 印章短暂淡出，不补播整段。 |
+
+完整播放只延后显示。服务器、角色和计时仍在运行。受伤、着火、缺氧、死亡、已开局、隐藏 HUD 或另开界面会停止交接。空格或鼠标左右键可提前揭幕，触发的按下事件不会同时攻击或跳跃。移动键正常传递。退出以暂停菜单真实 `disconnect` 为准，取消连接、连接失败、重生和换维度不会误盖归档章。独立 GUI 批次保持图层顺序，提交前后复位 `menu_sprite` 的 `Veil` 参数。
+
+#### 多人退出后再保存单人世界
+
+在 MC 1.21.1 中，主动退出多人调用 `MinecraftClient.disconnect()`，直接进入两参重载。Carpet `1.4.147+v240613` 的客户端清理挂在单参重载和被动掉线回调上。退出多人时如果漏过清理，随后单人保存可能在 `CarpetServer.onServerClosed(null)` 中断，暂停页只剩 Replay 控件，按 Esc 又进入连接丢失页。
+
+- [CarpetDisconnectMixin](src/main/java/dev/doctor4t/wathe/mixin/client/menu/CarpetDisconnectMixin.java) 仅在上述版本的客户端生效。主动退出已握手的远端世界时调用 Carpet 自己的清理方法。未安装、未握手、单人及局域网房主均不走这次补充清理。
+- [MenuNavigation.runDisconnect](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuNavigation.java) 在原版回调结束时核对实际目标页。若未到达目标则撤回合册，避免把暂停按钮留在透明状态。异常继续向上传递，保存和网络关闭各由原流程执行。
+- [同进程回归与实机对照](<D:/WatheBootQA-1226/ui-exit-1230/退出修复与复跑.md>) 用同一客户端连续退出多人和单人，分别检查选择项、搜索条件、存档保存及连接释放。换包仅需更新客户端 Wathe，完整播放默认开启。
+
+若归档动画仍在播放、日志停在 `Saving worlds`，检查集成服务器的退出任务。`1230-B` 修复了[门写盘时重新加载区块](README_DOOR_API.md#门的存档与区块卸载)的问题。`DoorBlockEntity.writeNbt` 只读本门的损坏标记，正常交互、旧图自愈和动画不变。[慢保存观测](src/main/java/dev/doctor4t/wathe/mixin/client/IntegratedSaveTraceMixin.java)仍只在客户端的集成服务器工作。对应日志为 `[WatheSave/B]`，保留原版保存条件和写盘流程。[正式现场和 A/B 复测](<D:/WatheBootQA-1226/door-save-1230/门存盘修复与复测.md>)。
+
+[测试副本与复跑说明](README_BOOT_TEST_INSTANCES.md) · [V2.2.1 实机对照与交接](<../游戏界面图标/界面描述文档/Wathe 前端界面与 UI 生图交接.md#月蚀与归途>)。改动集中于客户端界面，保持既有启动优化。联调沿用整合包的 Fabric Loader 0.17.2。
 
 整合包的界面兼容入口、调试顺序和验收路径见 [AGENTS.md 的游戏界面开发与联调](AGENTS.md#游戏界面开发与联调)。
 

@@ -41,6 +41,14 @@ DoorApi.OperationResult openRepair = DoorApi.repair(door, DoorApi.RepairMode.OPE
 
 门状态、物品冷却和回放必须只在服务端落地。客户端可以先通过同步状态判断是否显示成功交互，但不能自行写门实体字段。`DoorBlockEntity#blast()`、`jam()` 和 `toggle()` 为旧扩展保留，并已委托给 `DoorApi`；新代码应直接调用 API。底层 direct setter 只用于 DoorApi、NBT 恢复和旧兼容层。
 
+## 门的存档与区块卸载
+
+`DoorBlockEntity.writeNbt` 的 `blasted` 只从 `isBlastedDirect()` 读取，和 `readNbt` 对同一扇门的恢复对应。`open`、`blasted`、`closeCountdown`、`jammedTime`、`keyName` 的名称和类型均不变。区块卸载时，这扇门所在的区块可能已经不在活动表中。调用 `isBlasted()` 会经 `DoorApi.inspect → getGroupMembers → World.getBlockState` 同步加载区块，造成保存、重载和再保存的循环。
+
+普通交互继续使用门组 API。`pryOpen` 和 `repair` 统一写入两侧实体。旧地图只有一侧损坏时，加载后由 `DoorApi.maintainGroupInvariants` 修正。写 NBT 时不要跨门组访问世界，也不要用强制清票、提前放行服务器关闭或跳过写盘来处理此类等待。
+
+[1230-B 记录](<D:/WatheBootQA-1226/door-save-1230/门存盘修复与复测.md>)包含热修现场、对照、存档字段、跨区块双门、回溯和地图重置验证。
+
 ## 回归检查
 
 修改门相关能力时至少检查：单门和双门、左右门扇、上下半格、关门与撬门同 tick、开门与锁门同 tick、五秒自动关门、损坏门修复、按钮开门、列车行驶锁门、时停回溯、区块重载和地图重置。

@@ -24,11 +24,106 @@ float roundedDistance(vec2 point, vec2 halfExtent, float radius) {
     return length(max(edge, 0.0)) + min(max(edge.x, edge.y), 0.0) - radius;
 }
 
+// V2.1.2 的酒红烤漆和切角金边。所有线宽都根据屏幕导数换算成物理像素，
+// 单独的一条分支避免更改局内 HUD、ReplayMod、Sodium 等原有材质的行为。
+vec4 express(int style, vec2 uv, float hover, float phase) {
+    vec2 p = abs(localPoint);
+    vec2 d = p - halfSize;
+    float px = max(fwidth(localPoint.x), fwidth(localPoint.y));
+    float aa = max(.02, px * .65);
+    float border = max(px * 1.08, .27);
+    bool pane = style == 21;
+    bool row = style == 22 || style == 23;
+    bool primary = style == 19;
+    bool off = style == 20;
+    bool registerRow = style == 28 || style == 29;
+    float cut = (pane || row || style == 27 || style == 30) ? 0.0 :
+                min(halfSize.x, halfSize.y) * (registerRow ? .27 : .385);
+    float edge = max(max(d.x,d.y), (d.x+d.y+cut)*.707107);
+    float cover = 1. - smoothstep(-aa,aa,edge);
+    float inner = 1. - smoothstep(-aa,aa,edge+border);
+    float ring = cover-inner;
+    float center = 1. - abs(uv.x*2.-1.);
+    if (style == 24) return vec4(1.,.87,.64,ring);
+    if (style == 25) {
+        // 右上菜单外观与静音使用无框热区，仍保留可见的悬停反馈和键盘焦点。
+        return vec4(.97,.64,.44,cover*hover*.13);
+    }
+    if (style == 26) {
+        float v = length((uv-vec2(phase,.5))/vec2(.69,.64));
+        float arc = 1.-smoothstep(0.,1.,v);
+        return vec4(1.,.79,.60,inner*arc*(.55+.31*(1.-smoothstep(0.,px,p.y))));
+    }
+    vec3 gold = mix(vec3(.64,.37,.34),vec3(.95,.77,.57),
+                    .5+.5*cos((uv.x+.035*uv.y-.18)*9.8175));
+    // V2.2.1 名册纸面、切角卡片与搜索框。仅处理原生控件下方的衬底，真实图标、MOTD 和字体在上层。
+    if (style == 27) {
+        float glint=1.-smoothstep(0.,.65,length((uv-vec2(.04,.02))*vec2(1.,.84)));
+        float fine=1.-smoothstep(.12*px,1.12*px,abs(edge+max(1.3,4.*px)));
+        vec3 paper=mix(vec3(.086,.053,.132),vec3(.15,.072,.144),abs(uv.y-.4)*1.4);
+        paper+=glint*vec3(.114,.042,.037);
+        return vec4(mix(paper,gold,clamp(ring+.38*fine,0.,1.)),cover*(.81+.12*ring));
+    }
+    if (registerRow) {
+        bool selected=style==29;
+        vec3 mat=mix(vec3(.156,.082,.173),vec3(.11,.074,.153),smoothstep(.05,.78,uv.x));
+        vec3 red=mix(vec3(.65,.217,.31),vec3(.418,.10,.228),smoothstep(0.,.39,uv.x));
+        red=mix(red,vec3(.205,.08,.168),smoothstep(.35,1.,uv.x));
+        mat=mix(mat,red,selected?.91:.26*hover);
+        gold=mix(gold,vec3(1.,.86,.59),selected?.39+hover*.29:hover*.33);
+        return vec4(mix(mat,gold,clamp(ring/max(cover,.001),0.,1.)*(selected?1.:.33+hover*.42)),cover*.938);
+    }
+    if (style == 30) {
+        return vec4(mix(vec3(.066,.039,.104),gold,ring*(.55+.26*hover)),cover*.91);
+    }
+    vec3 base = mix(vec3(.149,.094,.188),vec3(.19,.108,.21),center);
+    if (primary) {
+        base = mix(vec3(.335,.095,.19),vec3(.63,.23,.33),center);
+        gold = mix(vec3(.79,.54,.42),vec3(1.,.91,.69),smoothstep(0.,.84,center));
+    }
+    if (pane) {
+        float u = clamp(.54*uv.x+.46*uv.y,0.,1.);
+        base = mix(vec3(.23,.13,.21),vec3(.105,.065,.145),smoothstep(.02,.57,u));
+        base = mix(base,vec3(.16,.08,.17),smoothstep(.62,1.,u));
+        // 内外双线之间保留一条细暗带，实际滚动条和模组附加图标仍由列表绘制。
+        float inlay=1.-smoothstep(.15*px,1.1*px,abs(edge+4.5*px));
+        return vec4(mix(base,gold*.73,clamp(ring*.62+inlay*.8,0.,1.)),cover*.935);
+    }
+    if (row) {
+        if (style==22) {
+            float rule = 1.-smoothstep(0.,1.5*px,halfSize.y-localPoint.y);
+            return vec4(.9,.64,.52,cover*(.046*hover+.25*rule));
+        }
+        float glint = 1.-smoothstep(0.,.64,length((uv-vec2(.5,.5))*vec2(1.,1.6)));
+        base=mix(vec3(.48,.15,.245),vec3(.285,.12,.20),smoothstep(.0,.76,uv.x));
+        base+=glint*vec3(.15,.12,.085)*hover;
+        float bevel=1.-smoothstep(2.*px,4.*px,localPoint.x+halfSize.x);
+        return vec4(mix(base,vec3(1.,.838,.592),max(ring,bevel)),cover*.97);
+    }
+    vec3 lit = primary ? mix(vec3(.46,.135,.24),vec3(.74,.32,.38),center)
+                       : mix(vec3(.35,.125,.23),vec3(.58,.25,.34),center);
+    base=mix(base,lit,hover);
+    gold=mix(gold,vec3(1.,.86,.61),hover);
+    base+=vec3(.053,.037,.032)*(1.-uv.y) - vec3(.055,.036,.04)*smoothstep(.47,1.,uv.y);
+    if(off) {
+        base=vec3(.145,.099,.146);
+        gold=vec3(.39,.26,.30);
+    }
+    float bloom=(1.-smoothstep(0.,max(.01,px*10.),edge))*(primary?.12:0.) +
+                (1.-smoothstep(0.,max(.01,px*7.),edge))*hover*.22;
+    return vec4(mix(base,gold,clamp(ring/max(cover,.001),0.,1.)),max(cover*.98,bloom));
+}
+
 void main() {
     int style = int(material.r * 255.0 + 0.5);
     float highlight = material.g;
     float hue = material.b;
     vec2 uv = localPoint / max(halfSize * 2.0, vec2(0.01)) + 0.5;
+    if (style >= 18) {
+        fragColor = express(style, uv, highlight, hue);
+        fragColor.a *= material.a;
+        return;
+    }
     if (style >= 10 && style <= 13) {
         vec3 ink = vec3(0.043, 0.028, 0.051);
         float warm = 1.0 - smoothstep(0.0, 0.69, length((uv - vec2(0.66, 0.49)) * vec2(1.03, 1.48)));

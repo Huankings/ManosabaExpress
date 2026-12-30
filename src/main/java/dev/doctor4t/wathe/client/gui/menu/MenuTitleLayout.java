@@ -13,7 +13,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 从原生标题页已经组好的按钮行推导网页版紧凑排版，角落的模组入口继续使用自己的布局。 */
+/** 从原生标题页已经组好的按钮行推导 V2.2.1 居中排版，角落的模组入口继续使用自己的布局。 */
 final class MenuTitleLayout {
     private MenuTitleLayout() {
     }
@@ -78,20 +78,38 @@ final class MenuTitleLayout {
         if (rows.isEmpty()) {
             return result;
         }
-        int height = MathHelper.clamp(Math.round(screen.height * .058F), 17, 28);
-        int gap = MathHelper.clamp(Math.round(screen.height * .017F), 5, 8);
+        // 以真实 GUI 高度应用原型 6.42vh、1.67vh。宽度另受左右独立的图标热区约束。
+        int height = MathHelper.clamp(Math.round(screen.height * .0642F), 16, 46);
+        int gap = MathHelper.clamp(Math.round(screen.height * .0167F), 4, 12);
+        int sideFree = Math.max(8, Math.round(screen.width*.035F));
+        int maxWidth = screen.width - 2*(sideFree+height+gap);
+        float proportion = ExpressScene.chinese() ? .546F : .588F;
+        float wide = Math.min(screen.width*(ExpressScene.chinese()?.67F:.70F), screen.height*proportion);
+        float horizontal = Math.min(maxWidth,MathHelper.clamp(wide, 130, 405)) / 200;
         int stackHeight = rows.size() * (height + gap) - gap;
-        int top = Math.min((int) (screen.height * .478F), audioY - 10 - stackHeight);
+        // 下排图标和音量面板水平不重叠时利用两侧余白，避免仅因高 GUI 缩放压扁标题。
+        int stackRight=center+Math.round(horizontal*100)+gap+height;
+        int limit=stackRight+5 < screen.width-32-MenuTheme.titleVolumeWidth(screen) ?
+                screen.height-Math.max(17,Math.round(screen.height*.064F)) : audioY-3;
+        int top = Math.min(Math.round(screen.height * .5325F), limit - stackHeight);
         if (top < 42) {
             // 极小窗口优先保住原版已排好的操作区，标题和音量再根据实际空间压缩。
             return result;
         }
-        float horizontal = MathHelper.clamp(screen.width * .324F, 124, 217) / 200;
         for (List<ClickableWidget> row : rows) {
             for (ClickableWidget widget : row) {
                 int width = Math.max(Math.min(widget.getWidth(), 15), Math.round(widget.getWidth() * horizontal));
                 float offset = (widget.getX() + widget.getWidth() * .5F - center) * horizontal;
                 int x = Math.round(center + offset - width * .5F);
+                if (widget.getWidth() <= 22) {
+                    // 语言、辅助功能和 ReplayMod 的方形入口有独立热区，不能跟随长按钮压成窄条。
+                    // 保留模组原本选择的一侧。非标准位置仍由该模组掌握。
+                    if (Math.abs(offset) >= 99 * horizontal) {
+                        width = height;
+                        x = center + (offset < 0 ? -1 : 1) * (Math.round(100 * horizontal) + gap)
+                                - (offset < 0 ? width : 0);
+                    }
+                }
                 result.put(widget, new Slot(x, top, width, height));
             }
             top += height + gap;

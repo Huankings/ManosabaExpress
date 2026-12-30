@@ -13,6 +13,11 @@ abstract class MenuScreenMixin {
     @Inject(method = "renderWithTooltip", at = @At("HEAD"), cancellable = true)
     private void wathe$layoutWidgets(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         Screen screen = (Screen) (Object) this;
+        // 仅替换已确认主动退出所产生的原版进度 / 保存页。其他 ProgressScreen 仍走连接或原版流程。
+        if (MenuTheme.drawLeaving(screen, context)) {
+            ci.cancel();
+            return;
+        }
         if (MenuTheme.isWorldPreparation(screen)) {
             MenuTheme.renderWorldPreparation(screen, context, mouseX, mouseY);
             ci.cancel();

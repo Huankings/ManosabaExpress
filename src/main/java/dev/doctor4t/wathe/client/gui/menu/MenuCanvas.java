@@ -36,6 +36,21 @@ final class MenuCanvas {
     static final int FRAME = 15;
     static final int FLYING_CARD = 16;
     static final int KEY_FOCUS = 17;
+    // 18 以后仅供 Express 前台页面。局内 HUD、地图投票和第三方页面沿用原来的材质编号。
+    static final int EXPRESS = 18;
+    static final int EXPRESS_PRIMARY = 19;
+    static final int EXPRESS_DISABLED = 20;
+    static final int EXPRESS_PANEL = 21;
+    static final int EXPRESS_ROW = 22;
+    static final int EXPRESS_CHOSEN = 23;
+    static final int EXPRESS_FOCUS = 24;
+    static final int EXPRESS_QUIET = 25;
+    static final int EXPRESS_PULSE = 26;
+    // 名册使用独立材质，避免改变资源包、确认页和既有的菜单外观面板。
+    static final int ARCHIVE = 27;
+    static final int ARCHIVE_ROW = 28;
+    static final int ARCHIVE_PICK = 29;
+    static final int ARCHIVE_SEARCH = 30;
     static final Identifier ART = Identifier.of("wathe", "textures/gui/menu/ornaments.png");
     private static final Identifier SURFACE_ID = Identifier.of("wathe", "menu_surface");
     private static final Identifier SPRITE_ID = Identifier.of("wathe", "menu_sprite");
@@ -78,7 +93,8 @@ final class MenuCanvas {
         // UV0 是相对中心的实际逻辑坐标，UV2 保存四分之一像素精度的尺寸。
         // 颜色四通道作为材质、悬停、色相和不透明度参数，多个控件可以共用一个原生批次。
         float inset = switch (material) {
-            case GLASS, PRIMARY, ICON, RING, KNOB -> MenuTheme.preferences().lowDetail ? 2 : 5;
+            case GLASS, PRIMARY, ICON, RING, KNOB, EXPRESS, EXPRESS_PRIMARY, EXPRESS_FOCUS, EXPRESS_QUIET ->
+                    MenuTheme.preferences().lowDetail ? 2 : 5;
             default -> 0;
         };
         float u = width * .5F + inset;
@@ -124,8 +140,22 @@ final class MenuCanvas {
                 x, y, width, height, u0, v0, u1, v1, tint);
     }
 
-    static void forgetImage(Identifier identifier) {
-        IMAGES.remove(identifier);
+    // 星轨与蝴蝶的斜投影允许任意四角。沿用主题的 RenderLayer，让原版、Iris 和
+    // ImmediatelyFast 管理缓冲与渲染状态，避免自行切换帧缓冲或直接改动 GL 深度测试。
+    static VertexConsumer spriteBuffer(DrawContext context, Identifier texture) {
+        return context.getVertexConsumers().getBuffer(IMAGES.computeIfAbsent(texture, MenuCanvas::spriteLayer));
+    }
+
+    static boolean hasSpriteProgram() {
+        return spriteProgram != null;
+    }
+
+    static void veil(DrawContext context, float progress, float aspect) {
+        // 揭幕的裁切只属于审判庭这一批顶点。写入和还原前都先结算批次，不影响 HUD 或其他模组。
+        context.draw();
+        if (spriteProgram != null) {
+            spriteProgram.getUniformOrDefault("Veil").set(progress, aspect);
+        }
     }
 
     private static RenderLayer spriteLayer(Identifier texture) {

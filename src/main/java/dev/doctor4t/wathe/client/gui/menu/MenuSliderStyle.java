@@ -27,6 +27,23 @@ final class MenuSliderStyle {
         float trackHeight = height * .145F;
         float trackY = y + height * .72F - trackHeight / 2;
         float trackOpacity = slider.active ? opacity : opacity * .43F;
+        if (titlePanel || MenuTheme.expressControls()) {
+            // 页面右下角复用原生 SliderWidget 的 4px 端点留白。键盘调节、拖动和静音仍由控件处理。
+            if (!titlePanel) {
+                MenuCanvas.surface(context,x,y,width,height,MenuCanvas.EXPRESS,hover,0,opacity);
+            }
+            MenuTheme.drawKeyboardFocus(context, slider, opacity);
+            ExpressDraw g = new ExpressDraw(context, context.getScaledWindowWidth(), context.getScaledWindowHeight());
+            g.fade(trackOpacity);
+            float cy = y + height * .72F;
+            g.rect(x+4,cy-.48,travel,.96,0xFF735166);
+            g.rect(x+4,cy-.48,fill,.96,0xFFFFD391);
+            g.glow(knob,cy,7,0xFF8C63,.4,.7);
+            g.centered(ExpressSprite.GEM,knob,cy,5.7+hover,5.7+hover,0xFFFFD898);
+            g.label(slider.getMessage().getString(),x+width*.5,y+height*.29,width-6,titlePanel?5.7:7.1,
+                    0xFFF8DBBB,false,false);
+            return;
+        }
         if (!titlePanel) {
             MenuCanvas.surface(context, x, y, width, height, slider.active ? MenuCanvas.GLASS : MenuCanvas.DISABLED,
                     hover, MenuTheme.hue(7100), opacity);

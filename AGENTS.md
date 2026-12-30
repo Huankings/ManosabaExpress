@@ -30,6 +30,8 @@
 9. 如果用户提到旧会话 id，但当前无法读取到完整会话内容，不要猜；应先说明缺失并询问，或者只基于本地未提交改动和源码事实继续。
 10. 需要整合包测试且用户未另指定实例时，脚本回归用 `D:\WatheBootQA-1226\client`。实机测试直接在现有 PCL 的「版本选择」里选「Wathe 启动测试副本 1226」（`D:\WatheBootQA-1226\pack\.minecraft`）。新编译的 JAR 用「Wathe-本地联调」，验证服务器下发内容用「哈比快车谋杀案自动更新包」。后者与正式游玩版同名，启动前核对目录，避免误改正式包。
 
+V2.1.2 启动对照专用的「Wathe-A-界面基线」和「Wathe-B-启动优化」请保留成对快照。新开发继续用「Wathe-本地联调」。复测与回退先读 [启动测试副本](README_BOOT_TEST_INSTANCES.md) 和 [启动实测](README_BOOT_OPTIMIZATION.md)，区分首次映射、常规复启及自动更新耗时。
+
 ## 必读源码入口
 
 ### Wathe 本体
@@ -237,8 +239,8 @@ StarryExpress 当前只作为指南书 / 图鉴和装饰 Mod 使用，不再定�
 
 | 本地对照 | 路径 |
 | --- | --- |
-| 网页菜单移植说明 | `D:\ai工作需求\mc游戏界面设计网页化\Wathe 菜单界面移植说明.md` |
-| 网页原型 | `D:\ai工作需求\mc游戏界面设计网页化\Manosaba-Express`，其中 `app.js` 管页面和触发，`effects.js` 管动效，`styles.css` 管样式 |
+| 前端交接 | [V2.2.1 说明](README.md#游戏菜单界面) · [V1 历史移植记录](<D:/ai工作需求/mc游戏界面设计网页化/Wathe 菜单界面移植说明.md>) |
+| 网页原型 | [Manosaba Express V2.2.1](<D:/ai工作需求/mc游戏界面设计网页化/Manosaba-Express-V2.2/index.html>)，核对 `transition.js`、`moonseal.js`、`orrery.js`、`archive.js`、`journey.js` 和 `return.js` |
 | 历次菜单测试与需求 | `D:\哈比快车最新源码\wathe\txt要求\开发通用模板提示词\1\游戏界面前端修改.txt`，截图在 `D:\哈比快车最新源码\wathe\游戏界面图标` |
 | 加载与公告交接 | [视觉说明、拍点和实机对照](<../游戏界面图标/界面描述文档/Wathe 前端界面与 UI 生图交接.md>) · [游戏界面前端修改2.txt](../txt要求/开发通用模板提示词/1/游戏界面前端修改2.txt) |
 | 默认本地联调模组目录 | `D:\WatheBootQA-1226\pack\.minecraft\versions\Wathe-本地联调\mods`，自动更新、脚本和双客户端路径见 [测试副本说明](README_BOOT_TEST_INSTANCES.md) |
@@ -261,9 +263,11 @@ StarryExpress 当前只作为指南书 / 图鉴和装饰 Mod 使用，不再定�
 
 ### 加载星系
 
-- [MenuGalaxyParticles](src/main/java/dev/doctor4t/wathe/client/gui/menu/MenuGalaxyParticles.java) 首帧即画完整正圆星系，按每颗星的独立参数顺时针运行，回溯轨迹绘制短拖尾。保留横纵等比例与自然疏密，不恢复纵向压扁或整团周期性开合。首启半径由 `MenuArt.boot` 按标题与提示之间的空位计算。
-- **首启资源就绪后仍旋转**。`MenuTheme.bootArtTime` 延续到等待页，只有遮罩移除后的左键、Enter 或小键盘 Enter 经 `acceptBoot` 触发一次散开，空格无效。资源重载、进世界和保存返回随实际转场自动退场，不延长原版流程。查 `MenuOverlayMixin`、`MenuTheme.lastWorldOrbit / afterGameRender / resetWorldPreparation`，失败回退不能误用首启或保存退场。
-- 读档黑方图挡住星系时查 `MenuLifecycleMixin.WorldProgress`，只在主题页跳过 `LevelLoadingScreen.drawChunkMap`，保留百分比和读屏。连接页取消按钮查 `MenuTheme.Page`，绘制和点击位置要一致。标准、低配、减少动态分别用 92、40、18 颗，减少动态只显示静态星点并淡出。
+- V2.2.1 月环和标题查 `ExpressMoon / ExpressScene`。主标题保留艺术字，正文走当前 `TextRenderer`。左键或 Enter 解封，空格无效。`ExpressMotion` 按点击时刻启动双向减速，`ExpressArchive` 复用原生列表。列车与避让查 `ExpressRailway / ExpressTrain / ExpressWings`。
+- 辅助功能「完整播放进出场动画」对应 `wathe-menu.json` 的 `completeTransitions`，新装及旧配置缺键默认开启，保留显式关闭，减少动态优先。`ExpressJourney / ExpressReturn` 按已绘帧续播，禁止阻塞握手或保存。保留真实百分比、读屏、取消、独立批次与 `Veil` 复位。主动退出才合册，失败和取消不盖章。回归覆盖开关、卡顿、跳过及原列表恢复，见 [交接文档](<../游戏界面图标/界面描述文档/Wathe 前端界面与 UI 生图交接.md#月蚀与归途>)。
+- 退出回归须在同一客户端连续跑多人 → 单人 → 多人 → 单人。存档恢复须等实际列表替换占位行。若保存时只剩 Replay 按钮，先看首个异常和 `CarpetDisconnectMixin` 的版本门控，再检查 `MenuNavigation.runDisconnect` 的清理。见[复跑记录](<D:/WatheBootQA-1226/ui-exit-1230/退出修复与复跑.md>)。
+- 停在 `Saving worlds` 且动效继续时，先看 `[WatheSave/B]` 和[保存线程栈](<D:/WatheBootQA-1226/door-save-1230/门存盘修复与复测.md>)。`DoorBlockEntity.writeNbt` 必须读 `isBlastedDirect()`，禁止存盘时查世界或门组。回归时让含门的区块在卸载时确实需要写盘，核对无回载且 `All dimensions are saved`。
+- 进场证词与物证由 `ExpressJourney` 持有的 `ExpressClues` 在首次显示时成对抽取，单人和多人共用 13 组，跨轮防连重。`courtRoute` 仅控制灯色。增补文案时同步中英语言表、英文生成器及兜底。[连续进入与首帧续播回归](<D:/WatheBootQA-1226/ui-cards-1230/随机质证与实测.md>)按需创建临时实例。
 
 ### 谋杀模式欢迎公告
 

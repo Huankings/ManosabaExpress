@@ -56,13 +56,16 @@ public final class MenuNavigation {
     }
 
     public static void beginWorld(SelectWorldScreen screen, WorldListWidget.WorldEntry entry) {
+        // 点击、双击及键盘启动存档最终都到这个入口；仅传可见名称，不取本机目录名。
+        String displayName=((MenuScreenAccess.WorldEntry) (Object) entry).wathe$level().getDisplayName();
+        ExpressJourney.begin(displayName);
         MenuScreenAccess.Worlds access = (MenuScreenAccess.Worlds) screen;
         WorldListWidget list = access.wathe$worlds();
         if (list == null) {
             return;
         }
         Selection selected = new Selection(worldIdentity(entry), list.children().indexOf(entry), list.getScrollAmount());
-        joining = new WorldOrigin(access.wathe$parent(), selected, access.wathe$search().getText(), focusedButton(screen));
+        joining = new WorldOrigin(access.wathe$parent(), selected, access.wathe$search().getText(), focusedButton(screen), displayName);
     }
 
     static void tick(MinecraftClient client) {
@@ -181,10 +184,39 @@ public final class MenuNavigation {
         };
     }
 
+    static String worldDisplayName() {
+        return playing instanceof WorldOrigin world ? world.displayName : "";
+    }
+
     public static void beginLeaving() {
+        // 只有主动退出在这里提交卷宗。先保留显示名，再交接实际列表的恢复快照。
+        ExpressReturn.commit();
         leaving = playing;
         playing = null;
         joining = null;
+    }
+
+    /** 将临时来源严格限制在这一次同步退出内，保存、断开连接及目标页决定权仍归原版。 */
+    public static void runDisconnect(Runnable disconnect) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        var world = client.world;
+        beginLeaving();
+        try {
+            disconnect.run();
+        } finally {
+            // 正常到达目标页时 disconnectTarget 已取走来源，合册继续播放。若其它模组中止
+            // 本次退出，只有仍在同一世界且连接未关闭时才保留来源，供用户稍后正常重试。
+            var handler = client.getNetworkHandler();
+            if (leaving != null && world != null && client.world == world && handler != null
+                    && handler.getConnection().isOpen() && playing == null && joining == null) {
+                playing = leaving;
+            }
+            leaving = null;
+            // 不吞异常、不重复断开、不强行切页。实际页面并未落地时撤回遮罩，恢复暂停页可见性。
+            if (!ExpressReturn.landing(client.currentScreen)) {
+                ExpressReturn.cancel();
+            }
+        }
     }
 
     public static Screen disconnectTarget(Screen vanilla) {
@@ -202,7 +234,7 @@ public final class MenuNavigation {
                 }
                 return true;
             });
-            return screen;
+            return ExpressReturn.land(screen);
         }
         if (source instanceof WorldOrigin world && vanilla instanceof TitleScreen) {
             SelectWorldScreen screen = new SelectWorldScreen(world.parent);
@@ -212,10 +244,21 @@ public final class MenuNavigation {
                 if (!access.wathe$search().getText().equals(world.search)) {
                     access.wathe$search().setText(world.search);
                 }
-                // 存档扫描是异步的，LoadingEntry 仍在时不能过早丢弃待恢复的选择。
-                if (!((MenuScreenAccess.WorldList) list).wathe$levels().isDone()) {
+                // 扫描线程只负责产出摘要，原版 renderWidget 下一次取到结果才把占位行换成存档。
+                // 两者可能跨帧：若恰好在列表绘制后、帧尾恢复前扫描完成，仅判断 isDone 会把唯一
+                // 的恢复机会用在 LoadingEntry 上。保留快照到真实行出现，不在渲染线程等待磁盘。
+                var scan = ((MenuScreenAccess.WorldList) list).wathe$levels();
+                if (!scan.isDone()) {
                     return false;
                 }
+                if (scan.isCompletedExceptionally()) {
+                    // 原版负责扫描失败或取消后的回退，不能持续写回旧搜索词和焦点。
+                    return true;
+                }
+                if (list.children().stream().anyMatch(WorldListWidget.LoadingEntry.class::isInstance)) {
+                    return false;
+                }
+                // 已经完成显示但目标移除或筛选结果确实为空时，也正常消费快照，不误选其他世界。
                 apply(list, world.selection, MenuNavigation::worldIdentity);
                 if (world.focus == null) {
                     target.setFocused(access.wathe$search());
@@ -224,9 +267,9 @@ public final class MenuNavigation {
                 }
                 return true;
             });
-            return screen;
+            return ExpressReturn.land(screen);
         }
-        return vanilla;
+        return ExpressReturn.land(vanilla);
     }
 
     static void restore(Screen screen) {
@@ -307,7 +350,7 @@ public final class MenuNavigation {
     private record ServerOrigin(Screen parent, Selection selection, String focus) implements Origin {
     }
 
-    private record WorldOrigin(Screen parent, Selection selection, String search, String focus) implements Origin {
+    private record WorldOrigin(Screen parent, Selection selection, String search, String focus, String displayName) implements Origin {
     }
 
     private record Selection(String key, int index, double scroll) {

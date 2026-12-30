@@ -124,7 +124,16 @@ public abstract class DoorBlockEntity extends SyncingBlockEntity {
     protected void writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registryLookup) {
         super.writeNbt(nbt, registryLookup);
         nbt.putBoolean("open", this.isOpen());
-        nbt.putBoolean("blasted", this.isBlasted());
+        /*
+         * 区块卸载写盘时，此门所属的区块可能已经从已加载表摘除。这里调用 isBlasted()
+         * 会经 DoorApi.inspect 查询世界中的门组，连读取本门的 BlockState 都可能再次
+         * 同步加载刚卸下的区块。保存与重载互相触发，集成服务器会一直卡在 Saving worlds。
+         *
+         * NBT 只记录这扇门已持有的损坏标记，与 readNbt 的单扇恢复一一对应。保留旧键名和
+         * 布尔类型。双门损坏、修复仍由 DoorApi 同步两侧，旧地图的单侧损坏由服务端 tick
+         * 的 maintainGroupInvariants 在正常运行时自愈，序列化期间不查门组或邻区块。
+         */
+        nbt.putBoolean("blasted", this.isBlastedDirect());
         nbt.putInt("closeCountdown", this.getCloseCountdown());
         nbt.putInt("jammedTime", this.getJammedTime());
         nbt.putString("keyName", this.getKeyName());

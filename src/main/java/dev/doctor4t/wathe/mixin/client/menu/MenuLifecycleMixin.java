@@ -89,6 +89,15 @@ final class MenuLifecycleMixin {
             MenuNavigation.beginMultiplayer(client, parent, quickPlay);
         }
 
+        @Inject(method = "connect(Lnet/minecraft/client/gui/screen/Screen;Lnet/minecraft/client/MinecraftClient;Lnet/minecraft/client/network/ServerAddress;Lnet/minecraft/client/network/ServerInfo;ZLnet/minecraft/client/network/CookieStorage;)V",
+                at = @At(value = "INVOKE", target = "Lnet/minecraft/client/MinecraftClient;disconnect()V"))
+        private static void wathe$startSummons(Screen parent, MinecraftClient client, ServerAddress address,
+                                                ServerInfo server, boolean quickPlay, CookieStorage cookies, CallbackInfo ci) {
+            // 原版已通过重复发起检查。先接续 disconnect 短暂设置的 ProgressScreen，再交给 ConnectScreen。
+            // 直接连接的默认名字有时是地址，这种情况使用通用称呼，不把地址印在纸面上。
+            MenuTheme.beginConnection(server == null || java.util.Objects.equals(server.name, server.address) ? "" : server.name);
+        }
+
         @Inject(method = "render", at = @At("HEAD"))
         private void wathe$observeRealStatus(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
             // 连接线程提供实际状态，绘制线程只记录变更时间，不改动网络任务或连接错误。
@@ -107,6 +116,22 @@ final class MenuLifecycleMixin {
 
     @Mixin(LevelLoadingScreen.class)
     abstract static class WorldProgress {
+        @Shadow @Final private WorldGenerationProgressTracker progressProvider;
+
+        @Inject(method = "render", at = @At("HEAD"))
+        private void wathe$realWorldProgress(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+            // 进度来自真实区块追踪器，和原版 getPercentage 使用同一份数据。
+            MenuTheme.setWorldPercent((LevelLoadingScreen) (Object) this, progressProvider.getProgressPercentage());
+        }
+
+        @WrapOperation(method = "render", at = @At(value = "INVOKE",
+                target = "Lnet/minecraft/client/gui/DrawContext;drawCenteredTextWithShadow(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/Text;III)V"))
+        private void wathe$movePercentToMeter(DrawContext context, TextRenderer font, Text value, int x, int y,
+                                               int color, Operation<Void> original) {
+            // 只在新进场页省略原坐标的百分比，保留读屏和原版进度追踪。
+            if (!MenuTheme.drawingTrial((LevelLoadingScreen) (Object) this)) original.call(context,font,value,x,y,color);
+        }
+
         // 原版在主题背景之后把黑色区块图画到屏幕中央，会挡住星系上半部。仅省略主题页的这一次绘制，
         // 百分比、进度跟踪、读屏和加载结束仍完全交给原版，其他调用 drawChunkMap 的界面不受影响。
         @WrapOperation(method = "render", at = @At(value = "INVOKE",
@@ -121,6 +146,14 @@ final class MenuLifecycleMixin {
 
     @Mixin(DownloadingTerrainScreen.class)
     abstract static class Terrain {
+        @WrapOperation(method = "render", at = @At(value = "INVOKE",
+                target = "Lnet/minecraft/client/gui/DrawContext;drawCenteredTextWithShadow(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/Text;III)V"))
+        private void wathe$moveTerrainStatus(DrawContext context, TextRenderer font, Text value, int x, int y,
+                                              int color, Operation<Void> original) {
+            // 原地形状态移到传唤状下方；局内换维度继续走原来分支。
+            if (!MenuTheme.drawingTrial((DownloadingTerrainScreen) (Object) this)) original.call(context,font,value,x,y,color);
+        }
+
         @Inject(method = "renderBackground", at = @At("HEAD"), cancellable = true)
         private void wathe$drawTerrainBackground(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
             if (MenuTheme.renderBackground((DownloadingTerrainScreen) (Object) this, context)) {
@@ -141,9 +174,11 @@ final class MenuLifecycleMixin {
 
     @Mixin(GameMenuScreen.class)
     abstract static class Disconnect {
-        @Inject(method = "disconnect", at = @At("HEAD"))
-        private void wathe$captureLeavingOrigin(CallbackInfo ci) {
-            MenuNavigation.beginLeaving();
+        @WrapMethod(method = "disconnect")
+        private void wathe$trackActualDisconnect(Operation<Void> original) {
+            // 举报草稿确认完成后才真正进入这里。退出方法中途被取消或抛错时同样需要收回
+            // 已提交的暂停页动画，否则下一帧仍会把所有 Wathe 按钮的透明度算成零。
+            MenuNavigation.runDisconnect(original::call);
         }
 
         @ModifyArg(method = "disconnect",
@@ -180,15 +215,11 @@ final class MenuLifecycleMixin {
             }
         }
 
-        // 这里仍使用游戏设置的 GUI 投影和矩阵，随后原渲染器会完成批次和矩阵回收。
-        @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;draw()V"))
-        private void wathe$revealRenderedWorld(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
-            MenuTheme.afterGameRender(client);
-        }
-
         @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;draw()V",
                 shift = At.Shift.AFTER))
         private void wathe$drawPackFlightsAfterGuiBatches(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
+            // 结算世界和 HUD 后仍处于原 GUI 投影中。用独立批次揭幕，避免 HUD 穿透审判庭。
+            MenuTheme.afterGameRender(client);
             if (client.getOverlay() == null && client.currentScreen instanceof MenuPackMotion.Host packs
                     && packs.wathe$packMotion().hasFlights()) {
                 // ModernUI 等模组可能在 Screen 返回后才提交列表文字。等游戏绘制完 GUI 后再画飞行卡片，
